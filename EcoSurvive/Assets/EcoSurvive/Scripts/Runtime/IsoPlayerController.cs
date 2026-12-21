@@ -1,4 +1,8 @@
+using System.Collections.Generic;
 using UnityEngine;
+using EcoSurvive.Building;
+using EcoSurvive.Resources;
+using EcoSurvive.Search;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 #endif
@@ -11,82 +15,309 @@ namespace EcoSurvive
     {
         [Header("Movimiento")]
         [Min(0.1f)] public float moveSpeed = 4.5f;
+        public bool clampToIsoBounds = true;
+        [Min(1f)] public float isoHalfExtent = 22.3f;
 
-        [Header("Interaccion")]
-        [Min(0.1f)] public float interactionRadius = 1.05f;
+        [Header("Interaccion y Busqueda")]
+        [Min(0.1f)] public float interactionRadius = 1.35f;
+        [Min(1f)] public float searchPathDisplayDuration = 5.0f;
 
         private Rigidbody2D body;
         private ResourceInventory inventory;
+        private SpriteRenderer spriteRenderer;
+        private LineRenderer searchLine;
+        private IsoGridMap gridMap;
+        private SettlementSite settlementSite;
         private Vector2 input;
         private float messageTime;
+        private float searchPathTimer;
+
+        private readonly List<Vector2Int> activeSearchPath = new List<Vector2Int>();
 
         public string LastMessage { get; private set; }
         public ResourceInventory Inventory { get { return inventory; } }
+        public ResourcePickup NearbyPickup { get; private set; }
+        public HarvestableNode NearbyNode { get; private set; }
+        public Vector2 FacingDirection { get; private set; }
+        public int LastSearchSteps { get; private set; }
+        public string LastSearchTarget { get; private set; }
 
         private void Awake()
         {
             body = GetComponent<Rigidbody2D>();
             inventory = GetComponent<ResourceInventory>();
+            spriteRenderer = GetComponent<SpriteRenderer>();
+            FacingDirection = Vector2.right;
+            EnsureSearchLineRenderer();
+        }
+
+        private void Start()
+        {
+            gridMap = FindAnyObjectByType<IsoGridMap>();
+            settlementSite = FindAnyObjectByType<SettlementSite>();
         }
 
         private void Update()
         {
             input = ReadMovementInput();
+            if (input.sqrMagnitude > 0.01f)
+            {
+                FacingDirection = input.normalized;
+                if (spriteRenderer != null && Mathf.Abs(input.x) > 0.05f)
+                    spriteRenderer.flipX = input.x < 0f;
+            }
+
+            RefreshNearbyInteractables();
 
             if (WasInteractPressed())
-            {
-                ResourcePickup pickup = GetNearbyPickup();
-                if (pickup != null && pickup.Collect(inventory))
-                {
-                    LastMessage = "+" + pickup.amount + " " + pickup.DisplayName;
-                    messageTime = 2.2f;
-                }
-            }
+                HandleInteract();
+
+            if (WasSearchResourcePressed())
+                TrackNearestResourceWithBFS();
+
+            if (WasSearchSettlementPressed())
+                TrackSettlementWithAStar();
+
+            HandleBuildingInput();
 
             if (messageTime > 0f)
                 messageTime -= Time.deltaTime;
+
+            if (searchPathTimer > 0f)
+            {
+                searchPathTimer -= Time.deltaTime;
+                if (searchPathTimer <= 0f)
+                    ClearSearchPath();
+            }
         }
 
         private void FixedUpdate()
         {
-            // Controles relativos a la pantalla: arriba siempre mueve hacia arriba,
-            // derecha hacia la derecha, etc. La proyeccion isometrica del escenario
-            // no cambia; solo evitamos convertir las teclas en ejes diagonales de la grilla.
             Vector2 movement = input;
-
-            // Normaliza las diagonales para mantener la misma velocidad en todas las direcciones.
             if (movement.sqrMagnitude > 1f)
                 movement.Normalize();
 
-            body.MovePosition(body.position + movement * moveSpeed * Time.fixedDeltaTime);
+            Vector2 nextPosition = body.position + movement * moveSpeed * Time.fixedDeltaTime;
+            if (clampToIsoBounds)
+                nextPosition = ClampToIsometricBounds(nextPosition);
+
+            body.MovePosition(nextPosition);
         }
 
-        public ResourcePickup GetNearbyPickup()
+        private void HandleInteract()
         {
-            Collider2D[] colliders = Physics2D.OverlapCircleAll(transform.position, interactionRadius);
-            ResourcePickup closest = null;
-            float closestDistance = float.MaxValue;
-
-            for (int i = 0; i < colliders.Length; i++)
+            if (NearbyPickup != null)
             {
-                ResourcePickup candidate = colliders[i].GetComponent<ResourcePickup>();
-                if (candidate == null)
-                    continue;
-
-                float distance = Vector2.SqrMagnitude((Vector2)candidate.transform.position - body.position);
-                if (distance < closestDistance)
+                if (NearbyPickup.IsLocked)
                 {
-                    closestDistance = distance;
-                    closest = candidate;
+                    string enemyName = NearbyPickup.guardian != null
+                        ? NearbyPickup.guardian.DisplayName
+                        : "Enemigo";
+                    SetStatusMessage("Custodiado por " + enemyName + ": derrotalo primero");
+                    return;
+                }
+
+                if (NearbyPickup.Collect(inventory))
+                {
+                    SetStatusMessage("+" + NearbyPickup.amount + " " + NearbyPickup.DisplayName);
+                    RefreshNearbyInteractables();
+                    ClearSearchPath();
+                    return;
                 }
             }
 
-            return closest;
+            if (NearbyNode != null && !NearbyNode.IsDepleted)
+            {
+                if (NearbyNode.TryHarvest(inventory, out string feedback))
+                {
+                    SetStatusMessage(feedback);
+                    RefreshNearbyInteractables();
+                }
+                else if (!string.IsNullOrEmpty(feedback))
+                {
+                    SetStatusMessage(feedback);
+                }
+            }
+        }
+
+        private void HandleBuildingInput()
+        {
+            if (settlementSite == null)
+                return;
+
+            SettlementBuildingType? requested = null;
+            if (WasBuildShelterPressed())
+                requested = SettlementBuildingType.Shelter;
+            else if (WasBuildGranaryPressed())
+                requested = SettlementBuildingType.Granary;
+            else if (WasBuildWorkshopPressed())
+                requested = SettlementBuildingType.Workshop;
+
+            if (requested.HasValue)
+            {
+                settlementSite.TryBuild(requested.Value, transform.position, inventory, out string feedback);
+                SetStatusMessage(feedback);
+            }
+        }
+
+        public void TrackNearestResourceWithBFS()
+        {
+            if (gridMap == null)
+                gridMap = FindAnyObjectByType<IsoGridMap>();
+
+            ResourcePickup[] allPickups = FindObjectsByType<ResourcePickup>();
+
+            if (gridMap == null || allPickups.Length == 0)
+            {
+                SetStatusMessage("No hay recursos sueltos; busca arboles, minas o cultivos");
+                return;
+            }
+
+            Vector2Int playerCell = gridMap.WorldToCell(transform.position);
+            ResourcePickup nearest;
+            if (GridSearchAlgorithms.FindNearestResourceByBFS(gridMap, playerCell, allPickups, out nearest, activeSearchPath))
+            {
+                LastSearchSteps = Mathf.Max(0, activeSearchPath.Count - 1);
+                LastSearchTarget = nearest.DisplayName;
+                string lockNote = nearest.IsLocked ? " [Custodiado]" : " [Libre]";
+                SetStatusMessage("BFS/A*: " + nearest.DisplayName + lockNote + " a " + LastSearchSteps + " celdas");
+                RenderSearchPath(gridMap);
+                searchPathTimer = searchPathDisplayDuration;
+            }
+            else
+            {
+                SetStatusMessage("Sin ruta transitable hacia recursos");
+                ClearSearchPath();
+            }
+        }
+
+        public void TrackSettlementWithAStar()
+        {
+            if (gridMap == null)
+                gridMap = FindAnyObjectByType<IsoGridMap>();
+            if (settlementSite == null)
+                settlementSite = FindAnyObjectByType<SettlementSite>();
+
+            if (gridMap == null || settlementSite == null)
+            {
+                SetStatusMessage("No se encontro sitio de asentamiento");
+                return;
+            }
+
+            Vector2Int start = gridMap.WorldToCell(transform.position);
+            Vector2Int goal = gridMap.WorldToCell(settlementSite.transform.position);
+
+            if (GridSearchAlgorithms.FindPathAStar(gridMap, start, goal, activeSearchPath))
+            {
+                LastSearchSteps = Mathf.Max(0, activeSearchPath.Count - 1);
+                LastSearchTarget = "Asentamiento";
+                SetStatusMessage("A*: Ruta al Asentamiento (" + LastSearchSteps + " celdas)");
+                RenderSearchPath(gridMap);
+                searchPathTimer = searchPathDisplayDuration;
+            }
+            else
+            {
+                SetStatusMessage("Camino bloqueado: tala arboles o rodea rocas");
+                ClearSearchPath();
+            }
+        }
+
+        private Vector2 ClampToIsometricBounds(Vector2 worldPos)
+        {
+            float gridX = worldPos.x * 0.5f + worldPos.y;
+            float gridY = worldPos.y - worldPos.x * 0.5f;
+
+            gridX = Mathf.Clamp(gridX, -isoHalfExtent, isoHalfExtent);
+            gridY = Mathf.Clamp(gridY, -isoHalfExtent, isoHalfExtent);
+
+            return new Vector2(gridX - gridY, (gridX + gridY) * 0.5f);
+        }
+
+        private void RefreshNearbyInteractables()
+        {
+            Collider2D[] colliders = Physics2D.OverlapCircleAll(transform.position, interactionRadius);
+            ResourcePickup closestPickup = null;
+            HarvestableNode closestNode = null;
+            float bestPickupDist = float.MaxValue;
+            float bestNodeDist = float.MaxValue;
+
+            for (int i = 0; i < colliders.Length; i++)
+            {
+                Collider2D col = colliders[i];
+                if (col == null)
+                    continue;
+
+                float dist = Vector2.SqrMagnitude((Vector2)col.transform.position - body.position);
+
+                ResourcePickup pickup = col.GetComponent<ResourcePickup>();
+                if (pickup != null && !pickup.IsCollected && dist < bestPickupDist)
+                {
+                    bestPickupDist = dist;
+                    closestPickup = pickup;
+                }
+
+                HarvestableNode node = col.GetComponent<HarvestableNode>();
+                if (node != null && !node.IsDepleted && dist < bestNodeDist)
+                {
+                    bestNodeDist = dist;
+                    closestNode = node;
+                }
+            }
+
+            NearbyPickup = closestPickup;
+            NearbyNode = closestNode;
         }
 
         public bool HasRecentMessage
         {
             get { return messageTime > 0f && !string.IsNullOrEmpty(LastMessage); }
+        }
+
+        private void SetStatusMessage(string message)
+        {
+            LastMessage = message;
+            messageTime = 2.8f;
+        }
+
+        private void EnsureSearchLineRenderer()
+        {
+            searchLine = GetComponent<LineRenderer>();
+            if (searchLine == null)
+                searchLine = gameObject.AddComponent<LineRenderer>();
+
+            searchLine.positionCount = 0;
+            searchLine.startWidth = 0.09f;
+            searchLine.endWidth = 0.09f;
+            searchLine.sortingOrder = 500;
+            searchLine.useWorldSpace = true;
+
+            Shader shader = Shader.Find("Sprites/Default");
+            if (shader != null && searchLine.sharedMaterial == null)
+                searchLine.material = new Material(shader);
+
+            searchLine.startColor = new Color(0.25f, 0.92f, 0.85f, 0.88f);
+            searchLine.endColor = new Color(0.95f, 0.85f, 0.30f, 0.92f);
+        }
+
+        private void RenderSearchPath(IsoGridMap map)
+        {
+            if (searchLine == null || map == null)
+                return;
+
+            searchLine.positionCount = activeSearchPath.Count;
+            for (int i = 0; i < activeSearchPath.Count; i++)
+            {
+                Vector3 pos = map.CellToWorld(activeSearchPath[i]);
+                pos.z = -0.05f;
+                searchLine.SetPosition(i, pos);
+            }
+        }
+
+        private void ClearSearchPath()
+        {
+            activeSearchPath.Clear();
+            if (searchLine != null)
+                searchLine.positionCount = 0;
         }
 
         private Vector2 ReadMovementInput()
@@ -109,12 +340,58 @@ namespace EcoSurvive
 #endif
         }
 
-        private bool WasInteractPressed()
+        private static bool WasInteractPressed()
         {
 #if ENABLE_INPUT_SYSTEM
             return Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame;
 #else
             return Input.GetKeyDown(KeyCode.E);
+#endif
+        }
+
+        private static bool WasSearchResourcePressed()
+        {
+#if ENABLE_INPUT_SYSTEM
+            return Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame;
+#else
+            return Input.GetKeyDown(KeyCode.F);
+#endif
+        }
+
+        private static bool WasSearchSettlementPressed()
+        {
+#if ENABLE_INPUT_SYSTEM
+            return Keyboard.current != null && Keyboard.current.gKey.wasPressedThisFrame;
+#else
+            return Input.GetKeyDown(KeyCode.G);
+#endif
+        }
+
+        private static bool WasBuildShelterPressed()
+        {
+#if ENABLE_INPUT_SYSTEM
+            return Keyboard.current != null &&
+                   (Keyboard.current.bKey.wasPressedThisFrame || Keyboard.current.digit1Key.wasPressedThisFrame);
+#else
+            return Input.GetKeyDown(KeyCode.B) || Input.GetKeyDown(KeyCode.Alpha1);
+#endif
+        }
+
+        private static bool WasBuildGranaryPressed()
+        {
+#if ENABLE_INPUT_SYSTEM
+            return Keyboard.current != null && Keyboard.current.digit2Key.wasPressedThisFrame;
+#else
+            return Input.GetKeyDown(KeyCode.Alpha2);
+#endif
+        }
+
+        private static bool WasBuildWorkshopPressed()
+        {
+#if ENABLE_INPUT_SYSTEM
+            return Keyboard.current != null && Keyboard.current.digit3Key.wasPressedThisFrame;
+#else
+            return Input.GetKeyDown(KeyCode.Alpha3);
 #endif
         }
 
