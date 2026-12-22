@@ -17,6 +17,7 @@ namespace EcoSurvive
 
         private VillageManager villageManager;
         private SettlementSite settlementSite;
+        private LevelObjectiveController levelObjective;
 
         private GUIStyle titleStyle;
         private GUIStyle bodyStyle;
@@ -40,6 +41,7 @@ namespace EcoSurvive
 
             villageManager = FindAnyObjectByType<VillageManager>();
             settlementSite = FindAnyObjectByType<SettlementSite>();
+            levelObjective = FindAnyObjectByType<LevelObjectiveController>();
         }
 
         private void Update()
@@ -96,10 +98,11 @@ namespace EcoSurvive
 
             string popInfo = villageManager != null
                 ? "Aldea: " + villageManager.TotalPopulationWithLeader + " (" + villageManager.VillagerCount + " + Lider)"
-                : "Lider";
+                : "Superviviente";
             string kills = combat != null ? "  |  Enemigos derrotados: " + combat.EnemiesDefeated : string.Empty;
+            string hudTitle = levelObjective != null ? levelObjective.HudTitle : "ECOSURVIVE";
             GUI.Label(new Rect(panel.x + 14f, panel.y + 8f, panel.width - 28f, 22f),
-                "ECOSURVIVE  |  " + popInfo + kills, titleStyle);
+                hudTitle + "  |  " + popInfo + kills, titleStyle);
 
             if (combat != null)
             {
@@ -141,14 +144,21 @@ namespace EcoSurvive
                 GUI.Label(new Rect(panel.x + 14f, panel.y + 100f, panel.width - 28f, 36f), BuildContextualStatus(), hintStyle);
             }
 
-            string controls1 = "WASD/Flechas: Mover  |  Espacio/Click: Atacar  |  E: Recoger / Talar / Minar / Cosechar";
-            string controls2 = "F: Buscar recurso (BFS/A*)  |  G: Guia al Asentamiento (A*)  |  1/B: Refugio  2: Granero  3: Taller  |  Q/R: Curar";
+            string controls1 = levelObjective != null
+                ? levelObjective.ControlsLine1
+                : "WASD/Flechas: Mover  |  Espacio/Click: Atacar  |  E: Recoger / Talar / Minar / Cosechar";
+            string controls2 = levelObjective != null
+                ? levelObjective.ControlsLine2
+                : "F: Buscar recurso (BFS/A*)  |  G: Guia al Asentamiento (A*)  |  1/B: Refugio  2: Granero  3: Taller  |  Q/R: Curar";
             GUI.Label(new Rect(panel.x + 14f, panel.y + 144f, panel.width - 28f, 24f), controls1, hintStyle);
             GUI.Label(new Rect(panel.x + 14f, panel.y + 168f, panel.width - 28f, 28f), controls2, hintStyle);
         }
 
         private string BuildContextualStatus()
         {
+            if (levelObjective != null)
+                return levelObjective.GetContextualStatus();
+
             if (combat == null)
                 return "Escena antigua cargada: deten Play y haz clic en EcoSurvive > Crear escena base.";
 

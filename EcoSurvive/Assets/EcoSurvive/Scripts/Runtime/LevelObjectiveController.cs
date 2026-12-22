@@ -1,0 +1,434 @@
+using UnityEngine;
+using EcoSurvive.Building;
+using EcoSurvive.Combat;
+using EcoSurvive.Search;
+
+namespace EcoSurvive
+{
+    /// <summary>
+    /// Objetivos provisionales de los cuatro niveles descritos en Niveles.txt.
+    /// Nivel 1: 5 Madera + 5 Minerales y regresar al edificio.
+    /// Nivel 2: reunir 10 Alimentos obtenidos de animales.
+    /// Nivel 3: defender el asentamiento durante 3 minutos.
+    /// Nivel 4: escenario de pruebas para el sistema de construcción.
+    /// </summary>
+    public class LevelObjectiveController : MonoBehaviour
+    {
+        [Header("Nivel")]
+        [Range(1, 4)] public int levelNumber = 1;
+        public Transform player;
+        public Transform settlement;
+        public ResourceInventory inventory;
+        public PlayerCombat playerCombat;
+        public SettlementSite settlementSite;
+
+        [Header("Objetivo de recoleccion")]
+        [Min(1)] public int requiredWood = 5;
+        [Min(1)] public int requiredMinerals = 5;
+        [Min(1)] public int requiredFood = 10;
+        [Min(0.5f)] public float returnRadius = 3.2f;
+
+        [Header("Defensa del asentamiento")]
+        [Min(10f)] public float defenseDurationSeconds = 180f;
+        [Min(4f)] public float defenseRadius = 9f;
+        [Min(8f)] public float defenseWaveInterval = 26f;
+        [Min(1)] public int enemiesPerWave = 2;
+        [Min(1)] public int maxActiveDefenseEnemies = 5;
+        public Sprite wildAnimalSprite;
+        public Sprite rebelThiefSprite;
+        public Sprite foodSprite;
+
+        private float defenseRemaining;
+        private float waveTimer;
+        private bool completed;
+        private IsoGridMap gridMap;
+        private GUIStyle titleStyle;
+        private GUIStyle bodyStyle;
+        private GUIStyle smallStyle;
+
+        public bool IsCompleted { get { return completed; } }
+        public int LevelNumber { get { return levelNumber; } }
+        public string HudTitle { get { return "ECOSURVIVE | NIVEL " + levelNumber; } }
+        public int BuildingsConstructed { get { return settlementSite != null ? settlementSite.BuildingsCount : 0; } }
+
+        public string ControlsLine1
+        {
+            get
+            {
+                switch (levelNumber)
+                {
+                    case 1: return "WASD/Flechas: mover  |  E: talar / minar";
+                    case 2: return "WASD/Flechas: mover  |  Espacio/Click: atacar  |  E: recoger";
+                    case 3: return "WASD/Flechas: mover  |  Espacio/Click: atacar  |  R: curarse con comida";
+                    case 4: return "WASD/Flechas: mover  |  E: talar / minar";
+                    default: return "WASD/Flechas: mover  |  E: interactuar";
+                }
+            }
+        }
+
+        public string ControlsLine2
+        {
+            get
+            {
+                switch (levelNumber)
+                {
+                    case 1: return "Reuni 5 Maderas y 5 Piedras y regresa al edificio del campamento.";
+                    case 2: return "Derrota animales y recoge 10 Alimentos para completar el nivel.";
+                    case 3: return "Defende el asentamiento durante 3 minutos. El reloj avanza dentro del campamento.";
+                    case 4: return "Acercate al sitio: B/1 Refugio  |  2 Granero  |  3 Taller.";
+                    default: return string.Empty;
+                }
+            }
+        }
+
+        private void Awake()
+        {
+            defenseRemaining = defenseDurationSeconds;
+            waveTimer = 4f;
+        }
+
+        private void Start()
+        {
+            if (player == null)
+            {
+                GameObject playerObject = GameObject.FindGameObjectWithTag("Player");
+                if (playerObject != null)
+                    player = playerObject.transform;
+            }
+
+            if (player != null)
+            {
+                if (inventory == null)
+                    inventory = player.GetComponent<ResourceInventory>();
+                if (playerCombat == null)
+                    playerCombat = player.GetComponent<PlayerCombat>();
+            }
+
+            if (settlementSite == null)
+                settlementSite = FindAnyObjectByType<SettlementSite>();
+            if (gridMap == null)
+                gridMap = FindAnyObjectByType<IsoGridMap>();
+        }
+
+        private void Update()
+        {
+            if (completed || player == null)
+                return;
+
+            switch (levelNumber)
+            {
+                case 1:
+                    UpdateForestObjective();
+                    break;
+                case 2:
+                    UpdateFoodObjective();
+                    break;
+                case 3:
+                    UpdateDefenseObjective();
+                    break;
+                case 4:
+                    // Nivel de construccion abierto: el HUD refleja el progreso del SettlementSite.
+                    break;
+            }
+        }
+
+        private void UpdateForestObjective()
+        {
+            if (inventory == null || settlement == null)
+                return;
+
+            bool resourcesReady = inventory.Wood >= requiredWood && inventory.Minerals >= requiredMinerals;
+            if (resourcesReady && Vector2.Distance(player.position, settlement.position) <= returnRadius)
+                CompleteLevel();
+        }
+
+        private void UpdateFoodObjective()
+        {
+            if (inventory != null && inventory.Food >= requiredFood)
+                CompleteLevel();
+        }
+
+        private void UpdateDefenseObjective()
+        {
+            if (settlement == null)
+                return;
+
+            bool playerAtCamp = Vector2.Distance(player.position, settlement.position) <= defenseRadius;
+            if (!playerAtCamp)
+                return;
+
+            defenseRemaining = Mathf.Max(0f, defenseRemaining - Time.deltaTime);
+            waveTimer -= Time.deltaTime;
+
+            if (waveTimer <= 0f)
+            {
+                SpawnDefenseWave();
+                waveTimer = defenseWaveInterval;
+            }
+
+            if (defenseRemaining <= 0f)
+                CompleteLevel();
+        }
+
+        private void SpawnDefenseWave()
+        {
+            if (gridMap == null)
+                gridMap = FindAnyObjectByType<IsoGridMap>();
+            if (gridMap == null || settlement == null)
+                return;
+
+            EnemyEntity[] activeEnemies = FindObjectsByType<EnemyEntity>();
+            int freeSlots = maxActiveDefenseEnemies - activeEnemies.Length;
+            int amount = Mathf.Min(enemiesPerWave, freeSlots);
+            if (amount <= 0)
+                return;
+
+            Vector2Int center = gridMap.WorldToCell(settlement.position);
+            Vector2Int[] offsets =
+            {
+                new Vector2Int(6, 0), new Vector2Int(-6, 0),
+                new Vector2Int(0, 6), new Vector2Int(0, -6),
+                new Vector2Int(5, 4), new Vector2Int(-5, -4),
+                new Vector2Int(4, -5), new Vector2Int(-4, 5)
+            };
+
+            Transform enemyRoot = GameObject.Find("04 - Enemigos")?.transform;
+            if (enemyRoot == null)
+                enemyRoot = new GameObject("04 - Enemigos").transform;
+
+            int startIndex = Random.Range(0, offsets.Length);
+            int spawned = 0;
+            for (int i = 0; i < offsets.Length && spawned < amount; i++)
+            {
+                Vector2Int candidate = center + offsets[(startIndex + i) % offsets.Length];
+                Vector2Int walkable;
+                if (!GridSearchAlgorithms.TryFindClosestWalkableBFS(gridMap, candidate, 4, out walkable))
+                    continue;
+
+                Vector3 spawnPosition = gridMap.CellToWorld(walkable);
+                if (Vector2.Distance(spawnPosition, settlement.position) < 4.5f)
+                    continue;
+
+                EnemyFaction faction = spawned % 2 == 0 ? EnemyFaction.RebelThief : EnemyFaction.WildAnimal;
+                Sprite enemySprite = faction == EnemyFaction.RebelThief ? rebelThiefSprite : wildAnimalSprite;
+                if (enemySprite == null)
+                    enemySprite = wildAnimalSprite != null ? wildAnimalSprite : rebelThiefSprite;
+                if (enemySprite == null)
+                    continue;
+
+                GameObject enemyObject = new GameObject("Enemigo_Oleada_" + (Mathf.CeilToInt((defenseDurationSeconds - defenseRemaining) / defenseWaveInterval) + 1) + "_" + spawned);
+                enemyObject.transform.SetParent(enemyRoot, true);
+                enemyObject.transform.position = spawnPosition;
+
+                SpriteRenderer renderer = enemyObject.AddComponent<SpriteRenderer>();
+                renderer.sprite = enemySprite;
+                enemyObject.AddComponent<SortByY>();
+
+                Rigidbody2D body = enemyObject.AddComponent<Rigidbody2D>();
+                body.bodyType = RigidbodyType2D.Dynamic;
+                body.gravityScale = 0f;
+                body.freezeRotation = true;
+                body.interpolation = RigidbodyInterpolation2D.Interpolate;
+
+                CircleCollider2D collider = enemyObject.AddComponent<CircleCollider2D>();
+                collider.radius = 0.34f;
+                collider.offset = new Vector2(0f, 0.25f);
+
+                EnemyEntity enemy = enemyObject.AddComponent<EnemyEntity>();
+                enemy.ConfigureFaction(faction, spawnPosition, null);
+                enemy.attackDamage = faction == EnemyFaction.RebelThief ? 10 : 8;
+                enemy.attackCooldown = 1.25f;
+                enemy.moveSpeed = faction == EnemyFaction.RebelThief ? 2.7f : 2.9f;
+                enemy.aggroRadius = 8f;
+                enemy.leashRadius = 14f;
+                enemy.bonusDropType = ResourceType.Food;
+                enemy.bonusDropAmount = 2;
+                enemy.bonusDropSprite = foodSprite;
+                spawned++;
+            }
+        }
+
+        private void CompleteLevel()
+        {
+            completed = true;
+            if (player != null)
+            {
+                IsoPlayerController controller = player.GetComponent<IsoPlayerController>();
+                if (controller != null)
+                    controller.enabled = false;
+            }
+        }
+
+        public string GetContextualStatus()
+        {
+            if (completed)
+                return "Objetivo cumplido. Nivel completado!";
+
+            if (playerCombat != null && playerCombat.CombatMessageTimer > 0f && !string.IsNullOrEmpty(playerCombat.CombatMessage))
+                return playerCombat.CombatMessage;
+
+            if (player != null && player.GetComponent<IsoPlayerController>() != null)
+            {
+                IsoPlayerController controller = player.GetComponent<IsoPlayerController>();
+                if (controller.HasRecentMessage && !string.IsNullOrEmpty(controller.LastMessage))
+                    return controller.LastMessage;
+            }
+
+            switch (levelNumber)
+            {
+                case 1:
+                    if (inventory == null)
+                        return "Reuni madera y piedra para el campamento.";
+                    if (inventory.Wood < requiredWood)
+                        return "Tala los arboles con E. Madera: " + inventory.Wood + "/" + requiredWood + ".";
+                    if (inventory.Minerals < requiredMinerals)
+                        return "Pica las rocas con E. Piedra: " + inventory.Minerals + "/" + requiredMinerals + ".";
+                    if (settlement != null && Vector2.Distance(player.position, settlement.position) > returnRadius)
+                        return "Ya tenes los recursos. Regresa al edificio del campamento.";
+                    return "Regresa al edificio del campamento.";
+
+                case 2:
+                    if (player != null)
+                    {
+                        IsoPlayerController controller = player.GetComponent<IsoPlayerController>();
+                        if (controller != null && controller.NearbyPickup != null)
+                            return "Presiona E para recoger " + controller.NearbyPickup.DisplayName + " (" + inventory.Food + "/" + requiredFood + ")";
+                    }
+                    return "Derrota a los animales con Espacio o Click y recoge la comida con E. Alimentos: " + (inventory != null ? inventory.Food : 0) + "/" + requiredFood + ".";
+
+                case 3:
+                    if (settlement != null && player != null && Vector2.Distance(player.position, settlement.position) > defenseRadius)
+                        return "Regresa al area del asentamiento: el reloj de defensa esta pausado.";
+                    return "Defende el asentamiento. Elimina las oleadas y mantenete cerca del campamento.";
+
+                case 4:
+                    if (settlementSite == null)
+                        return "Reuni madera y piedra para construir en el asentamiento.";
+                    if (!settlementSite.IsPlayerInside(player.position))
+                        return "Reuni recursos y acercate al sitio de construccion.";
+                    return "En el sitio: B/1 Refugio (4 Madera, 2 Piedra), 2 Granero (3 Madera, 1 Piedra), 3 Taller (3 Madera, 3 Piedra).";
+
+                default:
+                    return string.Empty;
+            }
+        }
+
+        private void EnsureStyles()
+        {
+            if (titleStyle != null)
+                return;
+
+            titleStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 14,
+                fontStyle = FontStyle.Bold,
+                normal = { textColor = new Color(0.91f, 0.94f, 0.82f) }
+            };
+            bodyStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 13,
+                wordWrap = true,
+                normal = { textColor = new Color(0.86f, 0.91f, 0.82f) }
+            };
+            smallStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 11,
+                wordWrap = true,
+                normal = { textColor = new Color(0.72f, 0.82f, 0.71f) }
+            };
+        }
+
+        private void OnGUI()
+        {
+            EnsureStyles();
+            float panelWidth = Mathf.Min(330f, Screen.width - 24f);
+            float x = Screen.width - panelWidth - 12f;
+            float y = 12f;
+            if (x < 680f)
+            {
+                x = 12f;
+                y = 224f;
+            }
+
+            Rect panel = new Rect(x, y, panelWidth, levelNumber == 3 ? 128f : 112f);
+            Color previous = GUI.color;
+            GUI.color = new Color(0.055f, 0.09f, 0.075f, 0.94f);
+            GUI.Box(panel, GUIContent.none);
+            GUI.color = previous;
+
+            GUI.Label(new Rect(panel.x + 13f, panel.y + 8f, panel.width - 26f, 22f), "OBJETIVO DEL NIVEL " + levelNumber, titleStyle);
+
+            if (completed)
+            {
+                GUI.Label(new Rect(panel.x + 13f, panel.y + 38f, panel.width - 26f, 58f), "NIVEL COMPLETADO!", titleStyle);
+                DrawCompletionOverlay();
+                return;
+            }
+
+            if (levelNumber == 1)
+            {
+                int wood = inventory != null ? inventory.Wood : 0;
+                int stone = inventory != null ? inventory.Minerals : 0;
+                GUI.Label(new Rect(panel.x + 13f, panel.y + 36f, panel.width - 26f, 22f), "Madera: " + wood + "/" + requiredWood, bodyStyle);
+                GUI.Label(new Rect(panel.x + 13f, panel.y + 59f, panel.width - 26f, 22f), "Piedra: " + stone + "/" + requiredMinerals, bodyStyle);
+                GUI.Label(new Rect(panel.x + 13f, panel.y + 83f, panel.width - 26f, 22f), wood >= requiredWood && stone >= requiredMinerals ? "Regresa al edificio del campamento." : "Busca arboles y rocas en el bosque.", smallStyle);
+            }
+            else if (levelNumber == 2)
+            {
+                int food = inventory != null ? inventory.Food : 0;
+                GUI.Label(new Rect(panel.x + 13f, panel.y + 38f, panel.width - 26f, 24f), "Alimentos: " + food + "/" + requiredFood, bodyStyle);
+                GUI.Label(new Rect(panel.x + 13f, panel.y + 68f, panel.width - 26f, 34f), "Derrota animales para obtener comida.", smallStyle);
+            }
+            else if (levelNumber == 3)
+            {
+                int elapsed = Mathf.CeilToInt(defenseRemaining);
+                GUI.Label(new Rect(panel.x + 13f, panel.y + 36f, panel.width - 26f, 22f), "Tiempo restante: " + FormatTime(elapsed), bodyStyle);
+                Rect bar = new Rect(panel.x + 13f, panel.y + 64f, panel.width - 26f, 12f);
+                DrawRect(bar, new Color(0.19f, 0.22f, 0.17f, 1f));
+                float progress = 1f - Mathf.Clamp01(defenseRemaining / Mathf.Max(1f, defenseDurationSeconds));
+                DrawRect(new Rect(bar.x, bar.y, bar.width * progress, bar.height), new Color(0.38f, 0.69f, 0.39f, 1f));
+                string state = player != null && settlement != null && Vector2.Distance(player.position, settlement.position) <= defenseRadius
+                    ? "Asentamiento bajo ataque: resiste las oleadas."
+                    : "Regresa al asentamiento para continuar.";
+                GUI.Label(new Rect(panel.x + 13f, panel.y + 84f, panel.width - 26f, 34f), state, smallStyle);
+            }
+            else if (levelNumber == 4)
+            {
+                int wood = inventory != null ? inventory.Wood : 0;
+                int stone = inventory != null ? inventory.Minerals : 0;
+                GUI.Label(new Rect(panel.x + 13f, panel.y + 36f, panel.width - 26f, 22f), "Edificios construidos: " + BuildingsConstructed, bodyStyle);
+                GUI.Label(new Rect(panel.x + 13f, panel.y + 59f, panel.width - 26f, 22f), "Madera: " + wood + "  |  Piedra: " + stone, bodyStyle);
+                GUI.Label(new Rect(panel.x + 13f, panel.y + 83f, panel.width - 26f, 24f), "Reuni materiales y construye en el sitio.", smallStyle);
+            }
+        }
+
+        private void DrawCompletionOverlay()
+        {
+            float width = Mathf.Min(460f, Screen.width - 40f);
+            Rect overlay = new Rect((Screen.width - width) * 0.5f, (Screen.height - 128f) * 0.5f, width, 128f);
+            Color previous = GUI.color;
+            GUI.color = new Color(0.035f, 0.07f, 0.055f, 0.97f);
+            GUI.Box(overlay, GUIContent.none);
+            GUI.color = previous;
+
+            GUIStyle heading = new GUIStyle(titleStyle) { fontSize = 25, alignment = TextAnchor.MiddleCenter };
+            GUIStyle sub = new GUIStyle(bodyStyle) { alignment = TextAnchor.MiddleCenter };
+            GUI.Label(new Rect(overlay.x + 12f, overlay.y + 20f, overlay.width - 24f, 40f), "NIVEL " + levelNumber + " COMPLETADO", heading);
+            GUI.Label(new Rect(overlay.x + 12f, overlay.y + 67f, overlay.width - 24f, 32f), "El objetivo se cumplio. Podes detener la partida.", sub);
+        }
+
+        private static string FormatTime(int seconds)
+        {
+            seconds = Mathf.Max(0, seconds);
+            return (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00");
+        }
+
+        private static void DrawRect(Rect rect, Color color)
+        {
+            Color previous = GUI.color;
+            GUI.color = color;
+            GUI.DrawTexture(rect, Texture2D.whiteTexture);
+            GUI.color = previous;
+        }
+    }
+}
