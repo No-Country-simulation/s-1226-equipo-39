@@ -30,9 +30,14 @@ No copies la carpeta `Assets` completa encima de la tuya: copia solamente `Asset
 | Accion | Teclas |
 |---|---|
 | Moverse | W, A, S, D o flechas |
-| Recoger recurso cercano | E |
+| Recoger recurso / talar / minar | E |
+| Atacar | Espacio o clic izquierdo |
+| Usar medicina / curarse | Q |
+| Construir en el asentamiento | B/1 Refugio, 2 Granero, 3 Taller |
+| Probar animacion de beber (visual) | T |
+| Probar animacion de mejora (visual) | U |
 
-Acercate a un recurso y presiona `E`. El contador del HUD deberia aumentar y el objeto desaparecer.
+Acercate a un recurso y presiona `E`. El contador del HUD deberia aumentar y el objeto desaparecer. Las teclas `T` y `U` prueban las animaciones de beber y mejorar; son pruebas visuales, no consumen recursos ni mejoran edificios.
 
 ## Estructura
 
@@ -56,4 +61,8 @@ Assets/
 
 ## Limites de esta primera entrega
 
-Esto no es todavia el MVP completo descrito en el documento: no incluye construccion, habitantes, misiones, eventos, tecnologias, guardado ni gestion avanzada. La idea es validar primero una base tecnica pequena: caminar por el mapa, acercarse a recursos, recolectarlos y ver el inventario actualizarse.
+Esto no es todavia el MVP completo descrito en el documento: no incluye construccion (o es muy básica), habitantes, misiones, eventos, tecnologias, guardado ni gestion avanzada. La idea es validar primero una base tecnica pequena: caminar por el mapa, acercarse a recursos, recolectarlos y ver el inventario actualizarse.
+
+## Animaciones del superviviente
+
+La implementacion inicial y sus diez estados se documentan en [`Docs/ANIMACIONES_PERSONAJE.md`](Docs/ANIMACIONES_PERSONAJE.md). El controlador se agrega automaticamente al jugador; no hace falta editar las escenas.

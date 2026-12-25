@@ -23,6 +23,7 @@ namespace EcoSurvive.Combat
         private ResourceInventory inventory;
         private SpriteRenderer spriteRenderer;
         private IsoPlayerController controller;
+        private SurvivorAnimationController animationController;
         private float cooldownTimer;
         private float flashTimer;
 
@@ -38,6 +39,13 @@ namespace EcoSurvive.Combat
             spriteRenderer = GetComponent<SpriteRenderer>();
             controller = GetComponent<IsoPlayerController>();
             CurrentHealth = maxHealth;
+        }
+
+        private void Start()
+        {
+            animationController = GetComponent<SurvivorAnimationController>();
+            if (animationController != null)
+                spriteRenderer = animationController.MainRenderer;
         }
 
         private void Update()
@@ -70,6 +78,7 @@ namespace EcoSurvive.Combat
         public void PerformAttack()
         {
             cooldownTimer = attackCooldown;
+            if (animationController != null) animationController.PlayAttack();
             Vector2 origin = transform.position;
             Collider2D[] hits = Physics2D.OverlapCircleAll(origin, attackRange);
 
@@ -125,7 +134,9 @@ namespace EcoSurvive.Combat
                 return;
 
             CurrentHealth = Mathf.Max(0, CurrentHealth - damage);
-            if (spriteRenderer != null)
+            if (animationController != null)
+                animationController.FlashDamage();
+            else if (spriteRenderer != null)
             {
                 spriteRenderer.color = new Color(1f, 0.4f, 0.4f, 1f);
                 flashTimer = 0.18f;
@@ -152,6 +163,7 @@ namespace EcoSurvive.Combat
             if (inventory != null && inventory.TryConsume(resource, 1))
             {
                 CurrentHealth = Mathf.Min(maxHealth, CurrentHealth + healAmount);
+                if (animationController != null) animationController.PlayHeal();
                 SetCombatMessage("+" + healAmount + " HP (" + ResourceCatalog.GetDisplayName(resource) + ")");
                 return true;
             }

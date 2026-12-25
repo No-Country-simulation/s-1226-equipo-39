@@ -31,3 +31,20 @@
 - [ ] Los colliders de rocas y arboles bloquean el paso.
 - [ ] La consola sigue limpia luego de caminar y recolectar varios recursos.
 - [ ] La escena tambien funciona desde una build de prueba, no solamente desde Play Mode. *(Build Settings corregido: `EcoSurvive_Prototipo.unity` es ahora la escena inicial).*
+
+## Animaciones del personaje (pendiente Play Mode)
+
+- [ ] Movimiento: al caminar se reproduce el rebote procedural y al detenerse vuelve a idle.
+- [ ] Idle: la respiracion es sutil y el parpadeo aparece aleatoriamente.
+- [ ] Tala: E sobre un arbol muestra el hacha y el golpe.
+- [ ] Mineria: E sobre una mina muestra el pico y el golpe.
+- [ ] Combate: Espacio y clic izquierdo reproducen el barrido tanto si el ataque conecta como si falla.
+- [ ] Recoleccion: E sobre pickups (incluidas piedras sueltas) muestra el gesto de bolsa.
+- [ ] Beber: T reproduce la cantimplora sin consumir agua (prueba visual).
+- [ ] Curacion: Q reproduce el botiquin solo cuando se consume un recurso y se recupera salud.
+- [ ] Construccion: al colocar correctamente Refugio/Granero/Taller se reproduce el martillo.
+- [ ] Mejora: U reproduce la animacion de prueba; no cambia el nivel de edificios.
+- [ ] Orden isometrico: el personaje animado sigue pasando delante/detras del entorno mediante SortByY.
+- [ ] Regresion: colisiones, movimiento, inventario, combate y camara conservan su comportamiento.
+
+Estas pruebas deben ejecutarse en Unity 6.0.7f1; no se marco ninguna como verificada porque Unity Editor no esta disponible en este entorno.

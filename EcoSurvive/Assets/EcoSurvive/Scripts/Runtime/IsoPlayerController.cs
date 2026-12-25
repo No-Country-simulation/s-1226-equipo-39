@@ -28,6 +28,7 @@ namespace EcoSurvive
         private LineRenderer searchLine;
         private IsoGridMap gridMap;
         private SettlementSite settlementSite;
+        private SurvivorAnimationController animationController;
         private Vector2 input;
         private float messageTime;
         private float searchPathTimer;
@@ -47,6 +48,9 @@ namespace EcoSurvive
             body = GetComponent<Rigidbody2D>();
             inventory = GetComponent<ResourceInventory>();
             spriteRenderer = GetComponent<SpriteRenderer>();
+            animationController = GetComponent<SurvivorAnimationController>();
+            if (animationController == null)
+                animationController = gameObject.AddComponent<SurvivorAnimationController>();
             FacingDirection = Vector2.right;
             EnsureSearchLineRenderer();
         }
@@ -65,7 +69,12 @@ namespace EcoSurvive
                 FacingDirection = input.normalized;
                 if (spriteRenderer != null && Mathf.Abs(input.x) > 0.05f)
                     spriteRenderer.flipX = input.x < 0f;
+                if (animationController != null && Mathf.Abs(input.x) > 0.05f)
+                    animationController.SetFacing(input.x < 0f);
             }
+
+            if (animationController != null)
+                animationController.SetMoving(input.sqrMagnitude > 0.01f);
 
             RefreshNearbyInteractables();
 
@@ -77,6 +86,18 @@ namespace EcoSurvive
 
             if (WasSearchSettlementPressed())
                 TrackSettlementWithAStar();
+
+            if (WasDrinkAnimationPressed())
+            {
+                if (animationController != null) animationController.PlayDrink();
+                SetStatusMessage("Animacion de beber: prueba visual (sin consumir agua; falta el sistema de sed). ");
+            }
+
+            if (WasUpgradeAnimationPressed())
+            {
+                if (animationController != null) animationController.PlayUpgrade();
+                SetStatusMessage("Animacion de mejora: prueba visual. La progresion de edificios aun no esta implementada.");
+            }
 
             HandleBuildingInput();
 
@@ -120,6 +141,7 @@ namespace EcoSurvive
                 if (NearbyPickup.Collect(inventory))
                 {
                     SetStatusMessage("+" + NearbyPickup.amount + " " + NearbyPickup.DisplayName);
+                    if (animationController != null) animationController.PlayPickup();
                     RefreshNearbyInteractables();
                     ClearSearchPath();
                     return;
@@ -131,6 +153,12 @@ namespace EcoSurvive
                 if (NearbyNode.TryHarvest(inventory, out string feedback))
                 {
                     SetStatusMessage(feedback);
+                    if (animationController != null)
+                    {
+                        if (NearbyNode.nodeKind == HarvestNodeKind.Tree) animationController.PlayChop();
+                        else if (NearbyNode.nodeKind == HarvestNodeKind.Mine) animationController.PlayMine();
+                        else animationController.PlayPickup();
+                    }
                     RefreshNearbyInteractables();
                 }
                 else if (!string.IsNullOrEmpty(feedback))
@@ -155,8 +183,10 @@ namespace EcoSurvive
 
             if (requested.HasValue)
             {
-                settlementSite.TryBuild(requested.Value, transform.position, inventory, out string feedback);
+                bool built = settlementSite.TryBuild(requested.Value, transform.position, inventory, out string feedback);
                 SetStatusMessage(feedback);
+                if (built && animationController != null)
+                    animationController.PlayBuild();
             }
         }
 
@@ -392,6 +422,24 @@ namespace EcoSurvive
             return Keyboard.current != null && Keyboard.current.digit3Key.wasPressedThisFrame;
 #else
             return Input.GetKeyDown(KeyCode.Alpha3);
+#endif
+        }
+
+        private static bool WasDrinkAnimationPressed()
+        {
+#if ENABLE_INPUT_SYSTEM
+            return Keyboard.current != null && Keyboard.current.tKey.wasPressedThisFrame;
+#else
+            return Input.GetKeyDown(KeyCode.T);
+#endif
+        }
+
+        private static bool WasUpgradeAnimationPressed()
+        {
+#if ENABLE_INPUT_SYSTEM
+            return Keyboard.current != null && Keyboard.current.uKey.wasPressedThisFrame;
+#else
+            return Input.GetKeyDown(KeyCode.U);
 #endif
         }
 
