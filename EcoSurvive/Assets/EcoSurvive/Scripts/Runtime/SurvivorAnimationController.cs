@@ -39,6 +39,7 @@ namespace EcoSurvive
         private float blinkRemaining;
         private float damageFlashRemaining;
         private bool moving;
+        private bool walkFrameJustStarted;
         private bool facingLeft;
 
         public SpriteRenderer MainRenderer { get { return bodyRenderer != null ? bodyRenderer : originalRenderer; } }
@@ -142,19 +143,36 @@ namespace EcoSurvive
             {
                 blinkRenderer.enabled = false;
                 blinkRemaining = 0f;
-                locomotionPhase += Time.deltaTime * walkCyclesPerSecond * Mathf.PI * 2f;
-                if (walkSprites.Length > 0 && walkSprites[0] != null)
+
+                // El primer frame de caminar debe conservar exactamente el anclaje y la
+                // transformacion visual del estado quieto. El ciclo empieza a avanzar
+                // en el siguiente frame, evitando un salto al pulsar una direccion.
+                if (walkFrameJustStarted)
                 {
-                    int frame = Mathf.FloorToInt(locomotionPhase / (Mathf.PI * 0.5f)) % walkSprites.Length;
-                    if (walkSprites[frame] != null)
-                        bodyRenderer.sprite = walkSprites[frame];
+                    walkFrameJustStarted = false;
+                    if (walkSprites.Length > 0 && walkSprites[0] != null)
+                        bodyRenderer.sprite = walkSprites[0];
+
+                    visualRoot.localPosition = baseVisualPosition;
+                    visualRoot.localRotation = Quaternion.identity;
+                    visualRoot.localScale = baseVisualScale;
                 }
-                float bob = Mathf.Abs(Mathf.Sin(locomotionPhase)) * walkBob;
-                visualRoot.localPosition = baseVisualPosition + new Vector3(0f, bob, 0f);
-                visualRoot.localScale = new Vector3(
-                    baseVisualScale.x * (1f + Mathf.Sin(locomotionPhase) * 0.008f),
-                    baseVisualScale.y * (1f - Mathf.Sin(locomotionPhase) * 0.010f),
-                    baseVisualScale.z);
+                else
+                {
+                    locomotionPhase += Time.deltaTime * walkCyclesPerSecond * Mathf.PI * 2f;
+                    if (walkSprites.Length > 0 && walkSprites[0] != null)
+                    {
+                        int frame = Mathf.FloorToInt(locomotionPhase / (Mathf.PI * 0.5f)) % walkSprites.Length;
+                        if (walkSprites[frame] != null)
+                            bodyRenderer.sprite = walkSprites[frame];
+                    }
+                    float bob = Mathf.Abs(Mathf.Sin(locomotionPhase)) * walkBob;
+                    visualRoot.localPosition = baseVisualPosition + new Vector3(0f, bob, 0f);
+                    visualRoot.localScale = new Vector3(
+                        baseVisualScale.x * (1f + Mathf.Sin(locomotionPhase) * 0.008f),
+                        baseVisualScale.y * (1f - Mathf.Sin(locomotionPhase) * 0.010f),
+                        baseVisualScale.z);
+                }
             }
             else
             {
@@ -326,7 +344,32 @@ namespace EcoSurvive
 
         public void SetMoving(bool value)
         {
+            if (moving == value)
+                return;
+
             moving = value;
+
+            if (moving)
+            {
+                // No reutilizar la fase de respiracion del idle al iniciar la marcha.
+                locomotionPhase = 0f;
+                walkFrameJustStarted = true;
+            }
+            else
+            {
+                walkFrameJustStarted = false;
+                locomotionPhase = 0f;
+
+                if (bodyRenderer != null && idleSprite != null)
+                    bodyRenderer.sprite = idleSprite;
+
+                if (visualRoot != null)
+                {
+                    visualRoot.localPosition = baseVisualPosition;
+                    visualRoot.localRotation = Quaternion.identity;
+                    visualRoot.localScale = baseVisualScale;
+                }
+            }
         }
 
         public void SetFacing(bool left)
