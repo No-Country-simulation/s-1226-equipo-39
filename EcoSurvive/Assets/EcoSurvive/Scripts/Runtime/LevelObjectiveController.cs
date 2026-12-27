@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using EcoSurvive.Building;
 using EcoSurvive.Combat;
 using EcoSurvive.Search;
@@ -251,6 +252,10 @@ namespace EcoSurvive
         private void CompleteLevel()
         {
             completed = true;
+
+            // Congela el nivel detrás del popup hasta que el jugador elija qué hacer.
+            Time.timeScale = 0f;
+
             if (player != null)
             {
                 IsoPlayerController controller = player.GetComponent<IsoPlayerController>();
@@ -404,17 +409,90 @@ namespace EcoSurvive
 
         private void DrawCompletionOverlay()
         {
-            float width = Mathf.Min(460f, Screen.width - 40f);
-            Rect overlay = new Rect((Screen.width - width) * 0.5f, (Screen.height - 128f) * 0.5f, width, 128f);
-            Color previous = GUI.color;
+            float width = Mathf.Min(520f, Screen.width - 40f);
+            const float height = 194f;
+            Rect overlay = new Rect((Screen.width - width) * 0.5f, (Screen.height - height) * 0.5f, width, height);
+
+            Color previousColor = GUI.color;
+            Color previousBackground = GUI.backgroundColor;
+
             GUI.color = new Color(0.035f, 0.07f, 0.055f, 0.97f);
             GUI.Box(overlay, GUIContent.none);
-            GUI.color = previous;
+            GUI.color = previousColor;
 
-            GUIStyle heading = new GUIStyle(titleStyle) { fontSize = 25, alignment = TextAnchor.MiddleCenter };
-            GUIStyle sub = new GUIStyle(bodyStyle) { alignment = TextAnchor.MiddleCenter };
-            GUI.Label(new Rect(overlay.x + 12f, overlay.y + 20f, overlay.width - 24f, 40f), "NIVEL " + levelNumber + " COMPLETADO", heading);
-            GUI.Label(new Rect(overlay.x + 12f, overlay.y + 67f, overlay.width - 24f, 32f), "El objetivo se cumplio. Podes detener la partida.", sub);
+            GUIStyle heading = new GUIStyle(titleStyle)
+            {
+                fontSize = 25,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = new Color(0.79f, 0.93f, 0.70f) }
+            };
+            GUIStyle sub = new GUIStyle(bodyStyle)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 14
+            };
+            GUIStyle buttonStyle = new GUIStyle(GUI.skin.button)
+            {
+                fontSize = 14,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                fixedHeight = 40f,
+                wordWrap = true
+            };
+
+            GUI.Label(
+                new Rect(overlay.x + 16f, overlay.y + 18f, overlay.width - 32f, 42f),
+                "NIVEL " + levelNumber + " COMPLETADO",
+                heading);
+
+            GUI.Label(
+                new Rect(overlay.x + 20f, overlay.y + 65f, overlay.width - 40f, 35f),
+                "El objetivo se cumplió. ¿Qué querés hacer ahora?",
+                sub);
+
+            float gap = 14f;
+            float buttonWidth = (overlay.width - 44f - gap) * 0.5f;
+            float buttonY = overlay.y + 127f;
+            Rect backButton = new Rect(overlay.x + 22f, buttonY, buttonWidth, 40f);
+            Rect nextButton = new Rect(backButton.xMax + gap, buttonY, buttonWidth, 40f);
+
+            GUI.backgroundColor = new Color(0.90f, 0.94f, 0.88f);
+            bool returnToMenu = GUI.Button(backButton, "←  Menú principal", buttonStyle);
+
+            GUI.backgroundColor = new Color(0.40f, 0.76f, 0.34f);
+            string nextLabel = levelNumber < 4 ? "Continuar  →" : "Repetir nivel";
+            bool continuePressed = GUI.Button(nextButton, nextLabel, buttonStyle);
+
+            GUI.backgroundColor = previousBackground;
+            GUI.color = previousColor;
+
+            if (returnToMenu)
+            {
+                LoadSceneFromCompletion("Menu_principal");
+                return;
+            }
+
+            if (continuePressed)
+            {
+                string destination = levelNumber < 4
+                    ? "Level_" + (levelNumber + 1)
+                    : "Level_4";
+
+                LoadSceneFromCompletion(destination);
+            }
+        }
+
+        private void LoadSceneFromCompletion(string sceneName)
+        {
+            if (!Application.CanStreamedLevelBeLoaded(sceneName))
+            {
+                Debug.LogError("No se puede cargar la escena '" + sceneName +
+                    "'. Verifica que esté incluida en Build Settings.");
+                return;
+            }
+
+            Time.timeScale = 1f;
+            SceneManager.LoadScene(sceneName);
         }
 
         private static string FormatTime(int seconds)
