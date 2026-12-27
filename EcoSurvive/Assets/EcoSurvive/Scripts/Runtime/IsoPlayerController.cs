@@ -125,6 +125,15 @@ namespace EcoSurvive
             body.MovePosition(nextPosition);
         }
 
+        // Limpia el ultimo input antes de desactivar el controlador al pausar.
+        // Asi el personaje no da un paso residual al reanudar.
+        public void ClearMovementInputForPause()
+        {
+            input = Vector2.zero;
+            if (animationController != null)
+                animationController.SetMoving(false);
+        }
+
         private void HandleInteract()
         {
             if (NearbyPickup != null)

@@ -1,5 +1,8 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
 using EcoSurvive.Building;
 using EcoSurvive.Combat;
 using EcoSurvive.Search;
@@ -12,6 +15,7 @@ namespace EcoSurvive
     /// Nivel 2: reunir 10 Alimentos obtenidos de animales.
     /// Nivel 3: defender el asentamiento durante 3 minutos.
     /// Nivel 4: escenario de pruebas para el sistema de construcción.
+    /// La pausa global de cada nivel se gestiona desde este componente (tecla P).
     /// </summary>
     public class LevelObjectiveController : MonoBehaviour
     {
@@ -42,6 +46,11 @@ namespace EcoSurvive
         private float defenseRemaining;
         private float waveTimer;
         private bool completed;
+        private bool isPaused;
+        private bool showMenuConfirmation;
+        private bool playerInputStatesCached;
+        private bool playerControllerWasEnabled;
+        private bool playerCombatWasEnabled;
         private IsoGridMap gridMap;
         private GUIStyle titleStyle;
         private GUIStyle bodyStyle;
@@ -84,6 +93,9 @@ namespace EcoSurvive
 
         private void Awake()
         {
+            // Cada nivel comienza con el tiempo normal, incluso si se cargo
+            // despues de volver desde otra escena pausada.
+            Time.timeScale = 1f;
             defenseRemaining = defenseDurationSeconds;
             waveTimer = 4f;
         }
@@ -113,7 +125,19 @@ namespace EcoSurvive
 
         private void Update()
         {
-            if (completed || player == null)
+            // La pausa se procesa antes de los objetivos para que funcione
+            // igual en los cuatro niveles y tambien mientras Time.timeScale = 0.
+            if (!completed && WasPausePressed())
+            {
+                if (isPaused)
+                    ResumeGame();
+                else
+                    PauseGame();
+
+                return;
+            }
+
+            if (completed || isPaused || player == null)
                 return;
 
             switch (levelNumber)
@@ -252,6 +276,8 @@ namespace EcoSurvive
         private void CompleteLevel()
         {
             completed = true;
+            isPaused = false;
+            showMenuConfirmation = false;
 
             // Congela el nivel detrás del popup hasta que el jugador elija qué hacer.
             Time.timeScale = 0f;
@@ -261,7 +287,98 @@ namespace EcoSurvive
                 IsoPlayerController controller = player.GetComponent<IsoPlayerController>();
                 if (controller != null)
                     controller.enabled = false;
+
+                if (playerCombat == null)
+                    playerCombat = player.GetComponent<PlayerCombat>();
+                if (playerCombat != null)
+                    playerCombat.enabled = false;
             }
+        }
+
+        private void PauseGame()
+        {
+            if (completed || isPaused)
+                return;
+
+            CacheAndDisablePlayerInput();
+            showMenuConfirmation = false;
+            isPaused = true;
+            Time.timeScale = 0f;
+        }
+
+        private void ResumeGame()
+        {
+            if (!isPaused)
+                return;
+
+            Time.timeScale = 1f;
+            isPaused = false;
+            showMenuConfirmation = false;
+            RestorePlayerInput();
+        }
+
+        private void CacheAndDisablePlayerInput()
+        {
+            if (player == null)
+                return;
+
+            IsoPlayerController controller = player.GetComponent<IsoPlayerController>();
+            if (controller != null)
+            {
+                playerControllerWasEnabled = controller.enabled;
+                controller.ClearMovementInputForPause();
+                controller.enabled = false;
+            }
+
+            if (playerCombat == null)
+                playerCombat = player.GetComponent<PlayerCombat>();
+            if (playerCombat != null)
+            {
+                playerCombatWasEnabled = playerCombat.enabled;
+                playerCombat.enabled = false;
+            }
+
+            playerInputStatesCached = true;
+        }
+
+        private void RestorePlayerInput()
+        {
+            if (!playerInputStatesCached || player == null)
+                return;
+
+            IsoPlayerController controller = player.GetComponent<IsoPlayerController>();
+            if (controller != null)
+                controller.enabled = playerControllerWasEnabled;
+
+            if (playerCombat == null)
+                playerCombat = player.GetComponent<PlayerCombat>();
+            if (playerCombat != null)
+                playerCombat.enabled = playerCombatWasEnabled;
+
+            playerInputStatesCached = false;
+        }
+
+        private static bool WasPausePressed()
+        {
+#if ENABLE_INPUT_SYSTEM
+            return Keyboard.current != null && Keyboard.current.pKey.wasPressedThisFrame;
+#else
+            return Input.GetKeyDown(KeyCode.P);
+#endif
+        }
+
+        private void ReturnToMainMenu()
+        {
+            const string menuScene = "Menu_principal";
+            if (!Application.CanStreamedLevelBeLoaded(menuScene))
+            {
+                Debug.LogError("No se puede cargar Menu_principal. Verifica que la escena " +
+                    "este incluida en Build Settings.");
+                return;
+            }
+
+            Time.timeScale = 1f;
+            SceneManager.LoadScene(menuScene);
         }
 
         public string GetContextualStatus()
@@ -346,6 +463,13 @@ namespace EcoSurvive
         private void OnGUI()
         {
             EnsureStyles();
+
+            if (isPaused)
+            {
+                DrawPauseOverlay();
+                return;
+            }
+
             float panelWidth = Mathf.Min(330f, Screen.width - 24f);
             float x = Screen.width - panelWidth - 12f;
             float y = 12f;
@@ -405,6 +529,109 @@ namespace EcoSurvive
                 GUI.Label(new Rect(panel.x + 13f, panel.y + 59f, panel.width - 26f, 22f), "Madera: " + wood + "  |  Piedra: " + stone, bodyStyle);
                 GUI.Label(new Rect(panel.x + 13f, panel.y + 83f, panel.width - 26f, 24f), "Reuni materiales y construye en el sitio.", smallStyle);
             }
+        }
+
+        private void DrawPauseOverlay()
+        {
+            Color previousColor = GUI.color;
+            Color previousBackground = GUI.backgroundColor;
+
+            // Oscurece el nivel para centrar la atencion en el panel de pausa.
+            GUI.color = new Color(0f, 0f, 0f, 0.68f);
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
+            GUI.color = previousColor;
+
+            float width = Mathf.Min(520f, Screen.width - 32f);
+            float height = showMenuConfirmation ? 224f : 196f;
+            Rect overlay = new Rect(
+                (Screen.width - width) * 0.5f,
+                (Screen.height - height) * 0.5f,
+                width,
+                height);
+
+            GUI.color = new Color(0.035f, 0.07f, 0.055f, 0.98f);
+            GUI.Box(overlay, GUIContent.none);
+            GUI.color = previousColor;
+
+            GUIStyle heading = new GUIStyle(titleStyle)
+            {
+                fontSize = 25,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = new Color(0.79f, 0.93f, 0.70f) }
+            };
+            GUIStyle sub = new GUIStyle(bodyStyle)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 14
+            };
+            GUIStyle buttonStyle = new GUIStyle(GUI.skin.button)
+            {
+                fontSize = 14,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                fixedHeight = 42f,
+                wordWrap = true
+            };
+
+            if (!showMenuConfirmation)
+            {
+                GUI.Label(
+                    new Rect(overlay.x + 16f, overlay.y + 22f, overlay.width - 32f, 42f),
+                    "PAUSA",
+                    heading);
+                GUI.Label(
+                    new Rect(overlay.x + 20f, overlay.y + 70f, overlay.width - 40f, 32f),
+                    "La partida esta pausada. Presiona P o Continuar para reanudar.",
+                    sub);
+
+                float gap = 14f;
+                float buttonWidth = (overlay.width - 44f - gap) * 0.5f;
+                float buttonY = overlay.y + 128f;
+                Rect menuButton = new Rect(overlay.x + 22f, buttonY, buttonWidth, 42f);
+                Rect continueButton = new Rect(menuButton.xMax + gap, buttonY, buttonWidth, 42f);
+
+                GUI.backgroundColor = new Color(0.90f, 0.94f, 0.88f);
+                bool menuPressed = GUI.Button(menuButton, "←  Volver al menu", buttonStyle);
+
+                GUI.backgroundColor = new Color(0.40f, 0.76f, 0.34f);
+                bool continuePressed = GUI.Button(continueButton, "Continuar  →", buttonStyle);
+
+                if (menuPressed)
+                    showMenuConfirmation = true;
+                else if (continuePressed)
+                    ResumeGame();
+            }
+            else
+            {
+                GUI.Label(
+                    new Rect(overlay.x + 16f, overlay.y + 18f, overlay.width - 32f, 48f),
+                    "¿VOLVER AL MENU PRINCIPAL?",
+                    heading);
+                GUI.Label(
+                    new Rect(overlay.x + 24f, overlay.y + 72f, overlay.width - 48f, 48f),
+                    "Si salis ahora, la partida actual se interrumpira. ¿Estas seguro?",
+                    sub);
+
+                float gap = 14f;
+                float buttonWidth = (overlay.width - 44f - gap) * 0.5f;
+                float buttonY = overlay.y + 148f;
+                Rect cancelButton = new Rect(overlay.x + 22f, buttonY, buttonWidth, 42f);
+                Rect confirmButton = new Rect(cancelButton.xMax + gap, buttonY, buttonWidth, 42f);
+
+                GUI.backgroundColor = new Color(0.90f, 0.94f, 0.88f);
+                bool cancelPressed = GUI.Button(cancelButton, "Cancelar", buttonStyle);
+
+                GUI.backgroundColor = new Color(0.72f, 0.34f, 0.29f);
+                bool confirmPressed = GUI.Button(confirmButton, "Si, volver al menu", buttonStyle);
+
+                if (cancelPressed)
+                    showMenuConfirmation = false;
+                else if (confirmPressed)
+                    ReturnToMainMenu();
+            }
+
+            GUI.backgroundColor = previousBackground;
+            GUI.color = previousColor;
         }
 
         private void DrawCompletionOverlay()
