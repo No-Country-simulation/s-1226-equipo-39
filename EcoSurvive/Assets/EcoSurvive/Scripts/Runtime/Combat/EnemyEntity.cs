@@ -51,10 +51,90 @@ namespace EcoSurvive.Combat
         private int pathIndex;
         private Vector2Int patrolTargetCell;
         private bool hasPatrolTarget;
+        [SerializeField] private string persistentIdOverride;
 
         public int CurrentHealth { get; private set; }
         public bool IsAlive { get; private set; }
+        public string PersistentId
+        {
+            get { return !string.IsNullOrEmpty(persistentIdOverride) ? persistentIdOverride : GameSession.GetPersistentObjectId(transform); }
+        }
         public IReadOnlyList<Vector2Int> CurrentPath { get { return currentPath; } }
+
+        public void SetPersistentId(string id)
+        {
+            persistentIdOverride = id;
+        }
+
+        public void SetGuardedPickup(ResourcePickup pickup)
+        {
+            guardedPickup = pickup;
+        }
+
+        public GameEnemySnapshot CapturePersistentState()
+        {
+            return new GameEnemySnapshot
+            {
+                persistentId = PersistentId,
+                objectName = gameObject.name,
+                faction = (int)faction,
+                position = transform.position,
+                anchorPosition = anchorPosition,
+                currentHealth = CurrentHealth,
+                maxHealth = maxHealth,
+                attackDamage = attackDamage,
+                moveSpeed = moveSpeed,
+                aggroRadius = aggroRadius,
+                attackRange = attackRange,
+                attackCooldown = attackCooldown,
+                leashRadius = leashRadius,
+                attackTimer = attackTimer,
+                bonusDropType = (int)bonusDropType,
+                bonusDropAmount = bonusDropAmount
+            };
+        }
+
+        public void RestorePersistentState(GameEnemySnapshot snapshot)
+        {
+            if (snapshot == null) return;
+            persistentIdOverride = snapshot.persistentId;
+            faction = (EnemyFaction)Mathf.Clamp(snapshot.faction, 0, 1);
+            maxHealth = Mathf.Max(1, snapshot.maxHealth);
+            attackDamage = Mathf.Max(1, snapshot.attackDamage);
+            moveSpeed = Mathf.Max(0.5f, snapshot.moveSpeed);
+            aggroRadius = Mathf.Max(1f, snapshot.aggroRadius);
+            attackRange = Mathf.Max(0.5f, snapshot.attackRange);
+            attackCooldown = Mathf.Max(0.3f, snapshot.attackCooldown);
+            leashRadius = Mathf.Max(2f, snapshot.leashRadius);
+            bonusDropType = (ResourceType)Mathf.Clamp(snapshot.bonusDropType, 0, 9);
+            bonusDropAmount = Mathf.Max(0, snapshot.bonusDropAmount);
+            anchorPosition = snapshot.anchorPosition;
+            CurrentHealth = Mathf.Clamp(snapshot.currentHealth, 1, maxHealth);
+            IsAlive = true;
+            attackTimer = Mathf.Max(0f, snapshot.attackTimer);
+            repathTimer = 0f;
+            flashTimer = 0f;
+            knockbackVelocity = Vector2.zero;
+            currentPath.Clear();
+            pathIndex = 0;
+
+            transform.position = snapshot.position;
+            if (body == null) body = GetComponent<Rigidbody2D>();
+            if (body != null)
+            {
+                body.position = snapshot.position;
+                body.linearVelocity = Vector2.zero;
+            }
+            if (spriteRenderer == null) spriteRenderer = GetComponent<SpriteRenderer>();
+            if (spriteRenderer != null) spriteRenderer.color = Color.white;
+        }
+
+        public void RemoveForRestoredDefeat()
+        {
+            if (guardedPickup != null)
+                guardedPickup.SetGuardian(null);
+            Destroy(gameObject);
+        }
 
         public string DisplayName
         {
@@ -232,6 +312,7 @@ namespace EcoSurvive.Combat
         private void Die()
         {
             IsAlive = false;
+            GameSession.RegisterEnemyDefeated(PersistentId);
 
             if (guardedPickup != null)
             {

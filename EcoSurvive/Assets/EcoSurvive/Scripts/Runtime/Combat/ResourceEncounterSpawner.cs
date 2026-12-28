@@ -31,6 +31,7 @@ namespace EcoSurvive.Combat
         private Transform enemiesParent;
         private float spawnTimer;
         private int spawnSequence;
+        private bool restoringFromSave;
 
         private void Start()
         {
@@ -39,8 +40,24 @@ namespace EcoSurvive.Combat
             if (playerObj != null)
                 playerTransform = playerObj.transform;
 
-            pickupsParent = new GameObject("03 - Recursos dinamicos").transform;
-            enemiesParent = new GameObject("04 - Enemigos").transform;
+            GameObject pickupsRoot = GameObject.Find("03 - Recursos dinamicos");
+            if (pickupsRoot == null)
+                pickupsRoot = new GameObject("03 - Recursos dinamicos");
+            pickupsParent = pickupsRoot.transform;
+
+            GameObject enemiesRoot = GameObject.Find("04 - Enemigos");
+            if (enemiesRoot == null)
+                enemiesRoot = new GameObject("04 - Enemigos");
+            enemiesParent = enemiesRoot.transform;
+
+            // Si se esta cargando una partida, GameSession reconstruira los encuentros
+            // guardados. No generamos otros diez encuentros aleatorios encima.
+            restoringFromSave = GameSession.Instance != null && GameSession.Instance.IsPendingRestore;
+            if (restoringFromSave)
+            {
+                spawnTimer = spawnInterval;
+                return;
+            }
 
             // Primera oleada garantizando encuentros variados en el mapa amplio.
             for (int i = 0; i < initialEncounters; i++)
@@ -54,6 +71,9 @@ namespace EcoSurvive.Combat
 
         private void Update()
         {
+            if (restoringFromSave)
+                return;
+
             CleanupCollected();
 
             if (activePickups.Count >= maxActiveEncounters)
@@ -65,6 +85,58 @@ namespace EcoSurvive.Combat
                 spawnTimer = spawnInterval;
                 ResourceType nextType = ResourceCatalog.EncounterDropTypes[spawnSequence % ResourceCatalog.EncounterDropTypes.Length];
                 TrySpawnEncounter(nextType);
+            }
+        }
+
+        public Sprite GetResourceSprite(ResourceType type)
+        {
+            return GetSpriteForResource(type);
+        }
+
+        public Sprite GetEnemySprite(EnemyFaction faction)
+        {
+            return faction == EnemyFaction.WildAnimal ? wildAnimalSprite : rebelThiefSprite;
+        }
+
+        public void CapturePersistentState(GameLevelSnapshot snapshot)
+        {
+            if (snapshot == null) return;
+            snapshot.hasEncounterSpawnerState = true;
+            snapshot.encounterSpawnTimer = spawnTimer;
+            snapshot.encounterSpawnSequence = spawnSequence;
+        }
+
+        public void RestorePersistentState(GameLevelSnapshot snapshot)
+        {
+            if (snapshot == null || !snapshot.hasEncounterSpawnerState)
+            {
+                restoringFromSave = false;
+                return;
+            }
+
+            spawnTimer = Mathf.Max(0.1f, snapshot.encounterSpawnTimer);
+            spawnSequence = Mathf.Max(0, snapshot.encounterSpawnSequence);
+            RebuildActivePickupRegistry();
+            restoringFromSave = false;
+        }
+
+        public void RegisterRestoredPickup(ResourcePickup pickup)
+        {
+            if (pickup == null) return;
+            if (pickupsParent != null && pickup.transform.parent != pickupsParent)
+                pickup.transform.SetParent(pickupsParent, true);
+            if (!activePickups.Contains(pickup))
+                activePickups.Add(pickup);
+        }
+
+        private void RebuildActivePickupRegistry()
+        {
+            activePickups.Clear();
+            ResourcePickup[] allPickups = FindObjectsByType<ResourcePickup>();
+            for (int i = 0; i < allPickups.Length; i++)
+            {
+                if (allPickups[i] != null && (pickupsParent == null || allPickups[i].transform.IsChildOf(pickupsParent)))
+                    activePickups.Add(allPickups[i]);
             }
         }
 

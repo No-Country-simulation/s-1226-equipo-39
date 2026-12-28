@@ -9744,9 +9744,9 @@ MonoBehaviour:
   defenseWaveInterval: 26
   enemiesPerWave: 2
   maxActiveDefenseEnemies: 5
-  wildAnimalSprite: {fileID: 0}
-  rebelThiefSprite: {fileID: 0}
-  foodSprite: {fileID: 0}
+  wildAnimalSprite: {fileID: 21300000, guid: efd1afadeefe711458de7852d2d24de0, type: 3}
+  rebelThiefSprite: {fileID: 21300000, guid: 22c6da00409c5ca469a6d10d62524327, type: 3}
+  foodSprite: {fileID: 21300000, guid: 28b1263f415da684fb521b2fd347aa10, type: 3}
 --- !u!114 &221030766
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -34137,6 +34137,7 @@ MonoBehaviour:
   bonusDropType: 1
   bonusDropAmount: 4
   bonusDropSprite: {fileID: 21300000, guid: 28b1263f415da684fb521b2fd347aa10, type: 3}
+  persistentIdOverride: 
 --- !u!58 &810249351
 CircleCollider2D:
   m_ObjectHideFlags: 0
@@ -57240,6 +57241,7 @@ MonoBehaviour:
   bonusDropType: 1
   bonusDropAmount: 4
   bonusDropSprite: {fileID: 21300000, guid: 28b1263f415da684fb521b2fd347aa10, type: 3}
+  persistentIdOverride: 
 --- !u!58 &1318964488
 CircleCollider2D:
   m_ObjectHideFlags: 0
@@ -61182,6 +61184,11 @@ MonoBehaviour:
   target: {fileID: 2073081614}
   smoothSpeed: 8
   offset: {x: 0, y: 0, z: -10}
+  minZoom: 5.5
+  maxZoom: 11.5
+  keyboardZoomStep: 0.75
+  scrollZoomStep: 0.65
+  zoomSmoothSpeed: 12
 --- !u!81 &1427622420
 AudioListener:
   m_ObjectHideFlags: 0
@@ -72187,6 +72194,7 @@ MonoBehaviour:
   bonusDropType: 1
   bonusDropAmount: 4
   bonusDropSprite: {fileID: 21300000, guid: 28b1263f415da684fb521b2fd347aa10, type: 3}
+  persistentIdOverride: 
 --- !u!58 &1682217662
 CircleCollider2D:
   m_ObjectHideFlags: 0
@@ -73855,6 +73863,7 @@ MonoBehaviour:
   bonusDropType: 1
   bonusDropAmount: 4
   bonusDropSprite: {fileID: 21300000, guid: 28b1263f415da684fb521b2fd347aa10, type: 3}
+  persistentIdOverride: 
 --- !u!58 &1717763361
 CircleCollider2D:
   m_ObjectHideFlags: 0

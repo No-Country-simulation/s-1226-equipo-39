@@ -37,6 +37,38 @@ namespace EcoSurvive.Resources
 
         public bool IsDepleted { get { return depleted; } }
         public int RemainingCharges { get { return remainingCharges; } }
+        public string PersistentId { get { return GameSession.GetPersistentObjectId(transform); } }
+
+        public GameHarvestNodeSnapshot CapturePersistentState()
+        {
+            return new GameHarvestNodeSnapshot
+            {
+                persistentId = PersistentId,
+                remainingCharges = remainingCharges,
+                depleted = depleted,
+                respawnTimer = respawnTimer
+            };
+        }
+
+        public void RestorePersistentState(GameHarvestNodeSnapshot snapshot)
+        {
+            if (snapshot == null) return;
+
+            remainingCharges = Mathf.Clamp(snapshot.remainingCharges, 0, Mathf.Max(1, maxCharges));
+            depleted = snapshot.depleted || remainingCharges <= 0;
+            respawnTimer = Mathf.Max(0f, snapshot.respawnTimer);
+
+            if (nodeCollider == null) nodeCollider = GetComponent<Collider2D>();
+            if (spriteRenderer == null) spriteRenderer = GetComponent<SpriteRenderer>();
+            if (gridMap == null) gridMap = FindAnyObjectByType<IsoGridMap>();
+
+            if (nodeCollider != null) nodeCollider.enabled = !depleted;
+            if (spriteRenderer != null)
+                spriteRenderer.color = depleted ? new Color(1f, 1f, 1f, 0.22f) : Color.white;
+
+            if (gridMap != null && nodeKind == HarvestNodeKind.Tree)
+                gridMap.SetBlocked(gridMap.WorldToCell(transform.position), !depleted);
+        }
 
         public string ActionVerb
         {

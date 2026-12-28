@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 #if ENABLE_INPUT_SYSTEM
@@ -48,6 +49,8 @@ namespace EcoSurvive
         private bool completed;
         private bool isPaused;
         private bool showMenuConfirmation;
+        private bool showCompletionMenuConfirmation;
+        private string saveFeedback;
         private bool playerInputStatesCached;
         private bool playerControllerWasEnabled;
         private bool playerCombatWasEnabled;
@@ -60,6 +63,162 @@ namespace EcoSurvive
         public int LevelNumber { get { return levelNumber; } }
         public string HudTitle { get { return "ECOSURVIVE | NIVEL " + levelNumber; } }
         public int BuildingsConstructed { get { return settlementSite != null ? settlementSite.BuildingsCount : 0; } }
+
+        public void CapturePersistentState(GameLevelSnapshot snapshot)
+        {
+            if (snapshot == null) return;
+            snapshot.levelNumber = levelNumber;
+            snapshot.defenseRemaining = defenseRemaining;
+            snapshot.waveTimer = waveTimer;
+        }
+
+        public void RestorePersistentState(GameLevelSnapshot snapshot)
+        {
+            if (snapshot == null || snapshot.levelNumber != levelNumber) return;
+            if (snapshot.defenseRemaining >= 0f)
+                defenseRemaining = Mathf.Clamp(snapshot.defenseRemaining, 0f, defenseDurationSeconds);
+            if (snapshot.waveTimer >= 0f)
+                waveTimer = Mathf.Max(0f, snapshot.waveTimer);
+
+            completed = false;
+            isPaused = false;
+            showMenuConfirmation = false;
+            showCompletionMenuConfirmation = false;
+            saveFeedback = string.Empty;
+            Time.timeScale = 1f;
+        }
+
+        public void RestoreSavedEnemies(GameLevelSnapshot snapshot, HashSet<string> defeatedIds)
+        {
+            if (snapshot == null) return;
+            if (defeatedIds == null) defeatedIds = new HashSet<string>();
+
+            EnemyEntity[] currentEnemies = FindObjectsByType<EnemyEntity>();
+            Dictionary<string, EnemyEntity> currentById = new Dictionary<string, EnemyEntity>();
+            for (int i = 0; i < currentEnemies.Length; i++)
+            {
+                EnemyEntity enemy = currentEnemies[i];
+                if (enemy == null) continue;
+                string id = enemy.PersistentId;
+                if (defeatedIds.Contains(id))
+                {
+                    enemy.RemoveForRestoredDefeat();
+                    continue;
+                }
+                currentById[id] = enemy;
+            }
+
+            if (snapshot.enemies == null) return;
+            for (int i = 0; i < snapshot.enemies.Count; i++)
+            {
+                GameEnemySnapshot saved = snapshot.enemies[i];
+                if (saved == null || string.IsNullOrEmpty(saved.persistentId) || defeatedIds.Contains(saved.persistentId))
+                    continue;
+
+                EnemyEntity existing;
+                if (currentById.TryGetValue(saved.persistentId, out existing) && existing != null)
+                {
+                    existing.RestorePersistentState(saved);
+                }
+                else
+                {
+                    SpawnEnemyFromSnapshot(saved);
+                }
+            }
+        }
+
+        public ResourcePickup CreatePickupFromSnapshot(GamePickupSnapshot snapshot)
+        {
+            if (snapshot == null) return null;
+            ResourceType type = (ResourceType)Mathf.Clamp(snapshot.resourceType, 0, 9);
+            Sprite pickupSprite = null;
+
+            ResourcePickup[] existingPickups = FindObjectsByType<ResourcePickup>();
+            for (int i = 0; i < existingPickups.Length; i++)
+            {
+                if (existingPickups[i] != null && existingPickups[i].resourceType == type)
+                {
+                    SpriteRenderer existingRenderer = existingPickups[i].GetComponent<SpriteRenderer>();
+                    if (existingRenderer != null && existingRenderer.sprite != null)
+                    {
+                        pickupSprite = existingRenderer.sprite;
+                        break;
+                    }
+                }
+            }
+
+            if (pickupSprite == null && type == ResourceType.Food)
+                pickupSprite = foodSprite;
+            if (pickupSprite == null)
+            {
+                ResourceEncounterSpawner spawner = FindAnyObjectByType<ResourceEncounterSpawner>();
+                if (spawner != null)
+                    pickupSprite = spawner.GetResourceSprite(type);
+            }
+            if (pickupSprite == null)
+            {
+                Debug.LogWarning("EcoSurvive: no se pudo restaurar el recurso " + type + " porque no se encontro su sprite.");
+                return null;
+            }
+
+            GameObject drop = new GameObject(string.IsNullOrEmpty(snapshot.objectName) ? "Recurso_Restaurado" : snapshot.objectName);
+            drop.transform.position = snapshot.position;
+            SpriteRenderer renderer = drop.AddComponent<SpriteRenderer>();
+            renderer.sprite = pickupSprite;
+            drop.AddComponent<SortByY>();
+            CircleCollider2D collider = drop.AddComponent<CircleCollider2D>();
+            collider.isTrigger = true;
+            collider.radius = 0.48f;
+            collider.offset = new Vector2(0f, 0.25f);
+            ResourcePickup pickup = drop.AddComponent<ResourcePickup>();
+            pickup.resourceType = type;
+            pickup.amount = Mathf.Max(1, snapshot.amount);
+            pickup.SetPersistentId(snapshot.persistentId);
+            return pickup;
+        }
+
+        private void SpawnEnemyFromSnapshot(GameEnemySnapshot snapshot)
+        {
+            EnemyFaction faction = (EnemyFaction)Mathf.Clamp(snapshot.faction, 0, 1);
+            Sprite sprite = faction == EnemyFaction.RebelThief ? rebelThiefSprite : wildAnimalSprite;
+            if (sprite == null)
+            {
+                ResourceEncounterSpawner spawner = FindAnyObjectByType<ResourceEncounterSpawner>();
+                if (spawner != null)
+                    sprite = spawner.GetEnemySprite(faction);
+            }
+            if (sprite == null)
+                sprite = faction == EnemyFaction.RebelThief ? wildAnimalSprite : rebelThiefSprite;
+            if (sprite == null)
+            {
+                Debug.LogWarning("EcoSurvive: no se pudo restaurar un enemigo porque falta su sprite.");
+                return;
+            }
+
+            Transform enemyRoot = GameObject.Find("04 - Enemigos")?.transform;
+            if (enemyRoot == null)
+                enemyRoot = new GameObject("04 - Enemigos").transform;
+
+            GameObject enemyObject = new GameObject(string.IsNullOrEmpty(snapshot.objectName) ? "Enemigo_Restaurado" : snapshot.objectName);
+            enemyObject.transform.SetParent(enemyRoot, true);
+            enemyObject.transform.position = snapshot.position;
+            SpriteRenderer renderer = enemyObject.AddComponent<SpriteRenderer>();
+            renderer.sprite = sprite;
+            enemyObject.AddComponent<SortByY>();
+            Rigidbody2D body = enemyObject.AddComponent<Rigidbody2D>();
+            body.bodyType = RigidbodyType2D.Dynamic;
+            body.gravityScale = 0f;
+            body.freezeRotation = true;
+            body.interpolation = RigidbodyInterpolation2D.Interpolate;
+            CircleCollider2D collider = enemyObject.AddComponent<CircleCollider2D>();
+            collider.radius = 0.34f;
+            collider.offset = new Vector2(0f, 0.25f);
+
+            EnemyEntity enemy = enemyObject.AddComponent<EnemyEntity>();
+            enemy.ConfigureFaction(faction, snapshot.anchorPosition, null);
+            enemy.bonusDropSprite = foodSprite;
+            enemy.RestorePersistentState(snapshot);
+        }
 
         public string ControlsLine1
         {
@@ -278,6 +437,7 @@ namespace EcoSurvive
             completed = true;
             isPaused = false;
             showMenuConfirmation = false;
+            showCompletionMenuConfirmation = false;
 
             // Congela el nivel detrás del popup hasta que el jugador elija qué hacer.
             Time.timeScale = 0f;
@@ -372,8 +532,23 @@ namespace EcoSurvive
             const string menuScene = "Menu_principal";
             if (!Application.CanStreamedLevelBeLoaded(menuScene))
             {
-                Debug.LogError("No se puede cargar Menu_principal. Verifica que la escena " +
-                    "este incluida en Build Settings.");
+                saveFeedback = "No se encontro Menu_principal en Build Settings.";
+                Debug.LogError("No se puede cargar Menu_principal. Verifica que la escena este incluida en Build Settings.");
+                return;
+            }
+
+            GameSession session = GameSession.Instance;
+            if (session == null)
+            {
+                saveFeedback = "No hay una sesion activa para guardar.";
+                Debug.LogError("EcoSurvive: no existe GameSession al intentar guardar desde la pausa.");
+                return;
+            }
+
+            string error;
+            if (!session.SaveCurrentGame(out error))
+            {
+                saveFeedback = error;
                 return;
             }
 
@@ -609,8 +784,10 @@ namespace EcoSurvive
                     heading);
                 GUI.Label(
                     new Rect(overlay.x + 24f, overlay.y + 72f, overlay.width - 48f, 48f),
-                    "Si salis ahora, la partida actual se interrumpira. ¿Estas seguro?",
+                    "Tu progreso se guardara automaticamente y podras continuar la partida desde el menu principal. ¿Estas seguro?",
                     sub);
+                if (!string.IsNullOrEmpty(saveFeedback))
+                    GUI.Label(new Rect(overlay.x + 24f, overlay.y + 119f, overlay.width - 48f, 25f), saveFeedback, smallStyle);
 
                 float gap = 14f;
                 float buttonWidth = (overlay.width - 44f - gap) * 0.5f;
@@ -636,6 +813,12 @@ namespace EcoSurvive
 
         private void DrawCompletionOverlay()
         {
+            if (showCompletionMenuConfirmation)
+            {
+                DrawCompletionMenuConfirmation();
+                return;
+            }
+
             float width = Mathf.Min(520f, Screen.width - 40f);
             const float height = 194f;
             Rect overlay = new Rect((Screen.width - width) * 0.5f, (Screen.height - height) * 0.5f, width, height);
@@ -667,15 +850,11 @@ namespace EcoSurvive
                 wordWrap = true
             };
 
-            GUI.Label(
-                new Rect(overlay.x + 16f, overlay.y + 18f, overlay.width - 32f, 42f),
-                "NIVEL " + levelNumber + " COMPLETADO",
-                heading);
+            GUI.Label(new Rect(overlay.x + 16f, overlay.y + 18f, overlay.width - 32f, 42f),
+                "NIVEL " + levelNumber + " COMPLETADO", heading);
 
-            GUI.Label(
-                new Rect(overlay.x + 20f, overlay.y + 65f, overlay.width - 40f, 35f),
-                "El objetivo se cumplió. ¿Qué querés hacer ahora?",
-                sub);
+            GUI.Label(new Rect(overlay.x + 20f, overlay.y + 65f, overlay.width - 40f, 35f),
+                "El objetivo se cumplio. ¿Que queres hacer ahora?", sub);
 
             float gap = 14f;
             float buttonWidth = (overlay.width - 44f - gap) * 0.5f;
@@ -694,27 +873,91 @@ namespace EcoSurvive
             GUI.color = previousColor;
 
             if (returnToMenu)
-            {
-                LoadSceneFromCompletion("Menu_principal");
-                return;
-            }
+                showCompletionMenuConfirmation = true;
 
-            if (continuePressed)
+            else if (continuePressed)
             {
-                string destination = levelNumber < 4
-                    ? "Level_" + (levelNumber + 1)
-                    : "Level_4";
+                string destination = levelNumber < 4 ? "Level_" + (levelNumber + 1) : "Level_4";
 
                 LoadSceneFromCompletion(destination);
             }
+        }
+
+        private void DrawCompletionMenuConfirmation()
+        {
+            float width = Mathf.Min(540f, Screen.width - 40f);
+            const float height = 226f;
+            Rect overlay = new Rect((Screen.width - width) * 0.5f, (Screen.height - height) * 0.5f, width, height);
+            Color previousColor = GUI.color;
+            Color previousBackground = GUI.backgroundColor;
+            GUI.color = new Color(0.035f, 0.07f, 0.055f, 0.98f);
+            GUI.Box(overlay, GUIContent.none);
+            GUI.color = previousColor;
+
+            GUIStyle heading = new GUIStyle(titleStyle)
+            {
+                fontSize = 22,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = new Color(0.79f, 0.93f, 0.70f) }
+            };
+            GUIStyle sub = new GUIStyle(bodyStyle) { alignment = TextAnchor.MiddleCenter, fontSize = 14, wordWrap = true };
+            GUIStyle buttonStyle = new GUIStyle(GUI.skin.button)
+            {
+                fontSize = 13,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                fixedHeight = 42f,
+                wordWrap = true
+            };
+
+            GUI.Label(new Rect(overlay.x + 18f, overlay.y + 20f, overlay.width - 36f, 42f),
+                "GUARDAR Y VOLVER AL MENU", heading);
+            GUI.Label(new Rect(overlay.x + 28f, overlay.y + 72f, overlay.width - 56f, 64f),
+                "Tu progreso se guardara automaticamente. Al elegir Continuar partida, retomaras desde el nivel " +
+                (levelNumber < 4 ? (levelNumber + 1).ToString() : "4") + " con tus recursos.", sub);
+
+            float gap = 14f;
+            float buttonWidth = (overlay.width - 44f - gap) * 0.5f;
+            float buttonY = overlay.y + 157f;
+            Rect cancelButton = new Rect(overlay.x + 22f, buttonY, buttonWidth, 42f);
+            Rect saveButton = new Rect(cancelButton.xMax + gap, buttonY, buttonWidth, 42f);
+
+            GUI.backgroundColor = new Color(0.90f, 0.94f, 0.88f);
+            bool cancel = GUI.Button(cancelButton, "Cancelar", buttonStyle);
+            GUI.backgroundColor = new Color(0.40f, 0.76f, 0.34f);
+            bool saveAndReturn = GUI.Button(saveButton, "Guardar y volver", buttonStyle);
+            GUI.backgroundColor = previousBackground;
+            GUI.color = previousColor;
+
+            if (cancel)
+                showCompletionMenuConfirmation = false;
+            else if (saveAndReturn)
+                LoadSceneFromCompletion("Menu_principal");
         }
 
         private void LoadSceneFromCompletion(string sceneName)
         {
             if (!Application.CanStreamedLevelBeLoaded(sceneName))
             {
-                Debug.LogError("No se puede cargar la escena '" + sceneName +
-                    "'. Verifica que esté incluida en Build Settings.");
+                Debug.LogError("No se puede cargar la escena '" + sceneName + "'. Verifica que esté incluida en Build Settings.");
+                return;
+            }
+
+            GameSession session = GameSession.Instance;
+            if (session != null)
+            {
+                session.MarkLevelCompletedAndAdvance(levelNumber);
+                string error;
+                if (!session.SaveProgressOnly(out error))
+                {
+                    saveFeedback = error;
+                    Debug.LogError("EcoSurvive: " + error);
+                    return;
+                }
+            }
+            else
+            {
+                Debug.LogError("EcoSurvive: no existe GameSession. No se puede guardar la progresion del nivel completado.");
                 return;
             }
 

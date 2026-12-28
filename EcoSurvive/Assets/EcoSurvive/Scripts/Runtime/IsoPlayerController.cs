@@ -134,6 +134,18 @@ namespace EcoSurvive
                 animationController.SetMoving(false);
         }
 
+        public void RestoreFacingDirection(Vector2 direction)
+        {
+            if (direction.sqrMagnitude < 0.001f)
+                direction = Vector2.right;
+
+            FacingDirection = direction.normalized;
+            if (spriteRenderer != null && Mathf.Abs(FacingDirection.x) > 0.05f)
+                spriteRenderer.flipX = FacingDirection.x < 0f;
+            if (animationController != null && Mathf.Abs(FacingDirection.x) > 0.05f)
+                animationController.SetFacing(FacingDirection.x < 0f);
+        }
+
         private void HandleInteract()
         {
             if (NearbyPickup != null)

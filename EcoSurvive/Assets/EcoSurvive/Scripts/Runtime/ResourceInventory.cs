@@ -129,6 +129,28 @@ namespace EcoSurvive
             NotifyChanged();
         }
 
+        /// <summary>Restaura todos los recursos desde el archivo de partida.</summary>
+        public void RestoreFromSnapshot(GameResourceSnapshot snapshot)
+        {
+            if (snapshot == null)
+            {
+                ResetToZero();
+                return;
+            }
+
+            water = Mathf.Max(0, snapshot.water);
+            food = Mathf.Max(0, snapshot.food);
+            materials = Mathf.Max(0, snapshot.materials);
+            energy = Mathf.Max(0, snapshot.energy);
+            tools = Mathf.Max(0, snapshot.tools);
+            medicine = Mathf.Max(0, snapshot.medicine);
+            fuel = Mathf.Max(0, snapshot.fuel);
+            wood = Mathf.Max(0, snapshot.wood);
+            minerals = Mathf.Max(0, snapshot.minerals);
+            cereals = Mathf.Max(0, snapshot.cereals);
+            NotifyChanged();
+        }
+
         public int Get(ResourceType resource)
         {
             switch (resource)

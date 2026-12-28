@@ -110,6 +110,25 @@ namespace EcoSurvive
             );
         }
 
+        public void SetZoom(float orthographicSize)
+        {
+            if (controlledCamera == null)
+                controlledCamera = GetComponent<Camera>();
+            if (controlledCamera == null || !controlledCamera.orthographic)
+                return;
+
+            EnsureZoomLimitsAreValid();
+            targetOrthographicSize = Mathf.Clamp(orthographicSize, minZoom, maxZoom);
+            controlledCamera.orthographicSize = targetOrthographicSize;
+        }
+
+        public float GetCurrentZoom()
+        {
+            if (controlledCamera == null)
+                controlledCamera = GetComponent<Camera>();
+            return controlledCamera != null ? controlledCamera.orthographicSize : -1f;
+        }
+
         private void HandleZoomInput()
         {
             float keyboardDirection = 0f;

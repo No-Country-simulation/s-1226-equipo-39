@@ -78,6 +78,68 @@ namespace EcoSurvive.Building
             return Vector2.Distance(playerPos, transform.position) <= buildRadius;
         }
 
+        public void CapturePersistentState(GameLevelSnapshot snapshot)
+        {
+            if (snapshot == null) return;
+            snapshot.settlementPassiveTimer = passiveTimer;
+
+            for (int i = 0; i < constructedBuildings.Count; i++)
+            {
+                GameObject building = constructedBuildings[i];
+                if (building == null) continue;
+
+                SettlementBuildingType type = SettlementBuildingType.Shelter;
+                if (building.name.IndexOf("Granary", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    type = SettlementBuildingType.Granary;
+                else if (building.name.IndexOf("Workshop", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    type = SettlementBuildingType.Workshop;
+
+                snapshot.buildings.Add(new GameBuildingSnapshot
+                {
+                    buildingType = (int)type,
+                    position = building.transform.position
+                });
+            }
+        }
+
+        public void RestorePersistentState(GameLevelSnapshot snapshot)
+        {
+            if (snapshot == null) return;
+            if (gridMap == null) gridMap = FindAnyObjectByType<IsoGridMap>();
+
+            for (int i = 0; i < constructedBuildings.Count; i++)
+                if (constructedBuildings[i] != null)
+                    Destroy(constructedBuildings[i]);
+
+            constructedBuildings.Clear();
+            shelterCount = 0;
+            granaryCount = 0;
+            workshopCount = 0;
+
+            if (snapshot.buildings != null)
+            {
+                for (int i = 0; i < snapshot.buildings.Count; i++)
+                {
+                    GameBuildingSnapshot saved = snapshot.buildings[i];
+                    SettlementBuildingType type = (SettlementBuildingType)Mathf.Clamp(saved.buildingType, 0, 2);
+                    if (gridMap != null)
+                        gridMap.SetBlocked(gridMap.WorldToCell(saved.position), true);
+
+                    SpawnBuildingObject(type, saved.position);
+                    switch (type)
+                    {
+                        case SettlementBuildingType.Shelter: shelterCount++; break;
+                        case SettlementBuildingType.Granary: granaryCount++; break;
+                        case SettlementBuildingType.Workshop: workshopCount++; break;
+                    }
+                }
+            }
+
+            passiveTimer = snapshot.settlementPassiveTimer >= 0f
+                ? snapshot.settlementPassiveTimer
+                : passiveTickSeconds;
+        }
+
         public bool HasHostilesNearby(out int hostileCount)
         {
             hostileCount = 0;

@@ -75,6 +75,16 @@ namespace EcoSurvive.Combat
             }
         }
 
+        public void RestorePersistentState(int health, int enemiesDefeated)
+        {
+            CurrentHealth = Mathf.Clamp(health, 1, maxHealth);
+            EnemiesDefeated = Mathf.Max(0, enemiesDefeated);
+            cooldownTimer = 0f;
+            flashTimer = 0f;
+            if (spriteRenderer != null)
+                spriteRenderer.color = Color.white;
+        }
+
         public void PerformAttack()
         {
             cooldownTimer = attackCooldown;

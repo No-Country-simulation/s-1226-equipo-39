@@ -224,6 +224,10 @@ namespace EcoSurvive.EditorTools
             objective.inventory = player.GetComponent<ResourceInventory>();
             objective.playerCombat = player.GetComponent<PlayerCombat>();
             objective.requiredFood = 10;
+            // Referencias necesarias para reconstruir comida, animales y enemigos al cargar una partida.
+            objective.wildAnimalSprite = wildAnimal;
+            objective.rebelThiefSprite = rebelThief;
+            objective.foodSprite = food;
             SaveLevel(scene, Level2Path);
         }
 
