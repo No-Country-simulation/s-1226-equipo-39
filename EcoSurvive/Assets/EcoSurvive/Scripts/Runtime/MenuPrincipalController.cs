@@ -4,8 +4,8 @@ using UnityEngine.SceneManagement;
 namespace EcoSurvive
 {
     /// <summary>
-    /// Acciones del menu principal. La continuacion de partidas guardadas
-    /// queda reservada para una futura implementacion.
+    /// Acciones del menu principal. Una nueva partida primero pasa por
+    /// Menu_nueva_partida para recoger los datos iniciales del jugador.
     /// </summary>
     public class MenuPrincipalController : MonoBehaviour
     {
@@ -13,14 +13,14 @@ namespace EcoSurvive
         {
             Time.timeScale = 1f;
 
-            if (!Application.CanStreamedLevelBeLoaded("Level_1"))
+            if (!Application.CanStreamedLevelBeLoaded("Menu_nueva_partida"))
             {
-                Debug.LogError("No se encuentra Level_1 en Build Settings. " +
-                    "Ejecuta EcoSurvive > UX-UI > Crear Menu_principal.");
+                Debug.LogError("No se encuentra Menu_nueva_partida en Build Settings. " +
+                    "Ejecuta EcoSurvive > UX-UI > Crear Menu_nueva_partida.");
                 return;
             }
 
-            SceneManager.LoadScene("Level_1");
+            SceneManager.LoadScene("Menu_nueva_partida");
         }
     }
 }

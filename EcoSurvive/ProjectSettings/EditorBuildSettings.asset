@@ -6,6 +6,12 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/EcoSurvive/Scenes/Menu_principal.unity
+    guid: a93abe367842fa346b87702f6585401d
+  - enabled: 1
+    path: Assets/EcoSurvive/Scenes/Menu_nueva_partida.unity
+    guid: c21b8bd7147256149a8849127895a0c8
+  - enabled: 1
     path: Assets/EcoSurvive/Scenes/Level_1.unity
     guid: 69b97dc4efb596347bf81790556abf01
   - enabled: 1
@@ -17,7 +23,7 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/EcoSurvive/Scenes/Level_4.unity
     guid: 12fab5ab7c4050648be98cb9ded7f6d8
-  - enabled: 1
+  - enabled: 0
     path: Assets/EcoSurvive/Scenes/EcoSurvive_Prototipo.unity
     guid: 4ca78e8033b6a754eae7e7f19a12f456
   - enabled: 0
