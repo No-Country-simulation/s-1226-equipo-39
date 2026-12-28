@@ -79,6 +79,9 @@ namespace EcoSurvive
         public bool hasEncounterSpawnerState;
         public float encounterSpawnTimer;
         public int encounterSpawnSequence;
+        public int levelFiveEnemiesKilled;
+        public float levelFiveSpawnTimer = -1f;
+        public int levelFiveSpawnSequence;
         public List<GameHarvestNodeSnapshot> harvestNodes = new List<GameHarvestNodeSnapshot>();
         public List<GamePickupSnapshot> pickups = new List<GamePickupSnapshot>();
         public List<string> collectedPickupIds = new List<string>();
@@ -134,6 +137,9 @@ namespace EcoSurvive
     public class GameBuildingSnapshot
     {
         public int buildingType;
+        // Nivel 1 = edificio original; nivel 2 = edificio mejorado.
+        // El valor 1 conserva compatibilidad con partidas anteriores.
+        public int buildingLevel = 1;
         public Vector3 position;
     }
 
@@ -349,7 +355,7 @@ namespace EcoSurvive
                     return false;
                 }
 
-                if (loaded.currentLevel < 1 || loaded.currentLevel > 4)
+                if (loaded.currentLevel < 1 || loaded.currentLevel > 5)
                 {
                     error = "El archivo contiene un nivel no valido.";
                     loaded = null;
@@ -503,7 +509,7 @@ namespace EcoSurvive
             if (!data.completedLevels.Contains(completedLevel))
                 data.completedLevels.Add(completedLevel);
 
-            data.currentLevel = completedLevel >= 4 ? 4 : Mathf.Clamp(completedLevel + 1, 1, 4);
+            data.currentLevel = completedLevel >= 5 ? 5 : Mathf.Clamp(completedLevel + 1, 1, 5);
             data.levelStateFormatVersion = 1;
             data.hasLevelState = false;
             data.levelState = new GameLevelSnapshot { levelNumber = data.currentLevel };
@@ -848,7 +854,7 @@ namespace EcoSurvive
             const string prefix = "Level_";
             if (string.IsNullOrEmpty(sceneName) || !sceneName.StartsWith(prefix, StringComparison.Ordinal))
                 return false;
-            return int.TryParse(sceneName.Substring(prefix.Length), out levelNumber) && levelNumber >= 1 && levelNumber <= 4;
+            return int.TryParse(sceneName.Substring(prefix.Length), out levelNumber) && levelNumber >= 1 && levelNumber <= 5;
         }
 
         public static void DeleteSaveFile()

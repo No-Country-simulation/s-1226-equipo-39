@@ -95,8 +95,18 @@ namespace EcoSurvive
 
             if (WasUpgradeAnimationPressed())
             {
-                if (animationController != null) animationController.PlayUpgrade();
-                SetStatusMessage("Animacion de mejora: prueba visual. La progresion de edificios aun no esta implementada.");
+                if (settlementSite != null && settlementSite.UpgradesEnabled)
+                {
+                    bool upgraded = settlementSite.TryUpgradeNearest(transform.position, inventory, out string feedback);
+                    SetStatusMessage(feedback);
+                    if (upgraded && animationController != null)
+                        animationController.PlayUpgrade();
+                }
+                else
+                {
+                    if (animationController != null) animationController.PlayUpgrade();
+                    SetStatusMessage("Animacion de mejora: prueba visual. Las mejoras reales se habilitan en el nivel 5.");
+                }
             }
 
             HandleBuildingInput();

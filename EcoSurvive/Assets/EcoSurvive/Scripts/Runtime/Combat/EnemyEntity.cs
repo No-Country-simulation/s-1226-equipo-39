@@ -314,6 +314,10 @@ namespace EcoSurvive.Combat
             IsAlive = false;
             GameSession.RegisterEnemyDefeated(PersistentId);
 
+            LevelObjectiveController levelObjective = FindAnyObjectByType<LevelObjectiveController>();
+            if (levelObjective != null)
+                levelObjective.RegisterLevelFiveEnemyKilled();
+
             if (guardedPickup != null)
             {
                 guardedPickup.SetGuardian(null);

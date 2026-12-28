@@ -15,7 +15,7 @@ using EcoSurvive.Search;
 namespace EcoSurvive.EditorTools
 {
     /// <summary>
-    /// Crea Level_1 a Level_4 como escenas nuevas e independientes.
+    /// Crea Level_1 a Level_4 como escenas independientes y permite crear Level_5 por separado.
     /// No abre, modifica ni sobrescribe EcoSurvive_Prototipo.unity.
     /// </summary>
     public static class EcoSurviveLevelSceneCreator
@@ -27,6 +27,7 @@ namespace EcoSurvive.EditorTools
         private const string Level2Path = Scenes + "/Level_2.unity";
         private const string Level3Path = Scenes + "/Level_3.unity";
         private const string Level4Path = Scenes + "/Level_4.unity";
+        private const string Level5Path = Scenes + "/Level_5.unity";
 
         private static Sprite grass;
         private static Sprite dry;
@@ -97,6 +98,47 @@ namespace EcoSurvive.EditorTools
             EditorUtility.DisplayDialog(
                 "EcoSurvive - Escenas creadas",
                 "Se crearon las cuatro escenas:\n\nLevel_1 - Bosque / recoleccion\nLevel_2 - Animales / alimentos\nLevel_3 - Defensa / 3 minutos\nLevel_4 - Construccion\n\nEcoSurvive_Prototipo quedo intacta y sigue abierta. Level_1 quedo seleccionada en Project: abrila con doble clic cuando quieras probarla.",
+                "Listo");
+        }
+
+        [MenuItem("EcoSurvive/Niveles/Crear Level_5 - Mejoras y supervivencia", false, 3)]
+        public static void CreateLevel5Only()
+        {
+            if (EditorApplication.isPlaying)
+            {
+                EditorUtility.DisplayDialog("EcoSurvive", "Detene Play Mode antes de generar Level_5.", "Aceptar");
+                return;
+            }
+
+            if (File.Exists(Level5Path) && !EditorUtility.DisplayDialog(
+                    "Reemplazar Level_5",
+                    "Level_5 ya existe. Solo se reemplazara Level_5; Level_1 a Level_4 y EcoSurvive_Prototipo quedaran intactas.",
+                    "Reemplazar", "Cancelar"))
+                return;
+
+            LoadSprites();
+            if (grass == null || dry == null || soil == null || survivor == null ||
+                settlementMarker == null || shelter == null || granary == null || workshop == null ||
+                wildAnimal == null || rebelThief == null || food == null || lumberTree == null || rock == null)
+            {
+                EditorUtility.DisplayDialog("EcoSurvive", "Faltan sprites necesarios para crear Level_5. Revisa Assets/EcoSurvive/Art.", "Aceptar");
+                return;
+            }
+
+            Directory.CreateDirectory(Scenes);
+            CloseLoadedLevelScene(Level5Path);
+            CreateLevel5();
+            UpdateBuildSettings();
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            Selection.activeObject = AssetDatabase.LoadAssetAtPath<SceneAsset>(Level5Path);
+
+            EditorUtility.DisplayDialog(
+                "EcoSurvive - Level_5 creado",
+                "Se creo Level_5 sin modificar las otras escenas.\n\n" +
+                "Comienza con 2 refugios, 2 graneros y 2 talleres.\n" +
+                "Mejora los seis edificios (U), derrota 5 enemigos y regresa a la bandera.\n\n" +
+                "Level_5 fue agregado a Build Settings.",
                 "Listo");
         }
 
@@ -340,6 +382,93 @@ namespace EcoSurvive.EditorTools
             SaveLevel(scene, Level4Path);
         }
 
+        // NIVEL 5 -------------------------------------------------------------
+        // Seis edificios ya fundados; mejorar todos y derrotar cinco amenazas simultaneas.
+        private static void CreateLevel5()
+        {
+            Scene scene = BeginScene("Level_5");
+            int halfExtent = 18;
+            CameraFollow2D camera = CreateCamera(new Color(0.14f, 0.14f, 0.11f, 1f), 8.6f);
+            Transform systems = CreateRoot("00 - Sistemas");
+            IsoGridMap grid = systems.gameObject.AddComponent<IsoGridMap>();
+            grid.halfExtent = halfExtent;
+
+            Transform world = CreateRoot("World");
+            CreateFloor(world, halfExtent, 4);
+            Transform environment = CreateChild("02 - Aldea y Recursos", world);
+            CreateChild("04 - Enemigos", world);
+
+            GameObject flag = CreateSpriteObject("Bandera_Poblado", settlementMarker, IsoToWorld(0, 0), environment);
+            flag.AddComponent<SortByY>();
+            SettlementSite site = flag.AddComponent<SettlementSite>();
+            site.shelterSprite = shelter;
+            site.granarySprite = granary;
+            site.workshopSprite = workshop;
+            site.buildRadius = 8.5f;
+            site.enemyBlockRadius = 5.0f;
+            site.passiveTickSeconds = 10f;
+            site.allowBuildingConstruction = false;
+            site.spawnInitialBuildingsOnStart = true;
+            site.initialShelterCount = 2;
+            site.initialGranaryCount = 2;
+            site.initialWorkshopCount = 2;
+            site.allowBuildingUpgrades = true;
+            site.upgradeRadius = 2.35f;
+            site.upgradeWoodCost = 2;
+            site.upgradeMineralCost = 2;
+            site.upgradeToolsCost = 1;
+
+            Vector2Int[] woodCells =
+            {
+                new Vector2Int(-12, 4), new Vector2Int(-10, -5), new Vector2Int(-7, 12),
+                new Vector2Int(-2, 15), new Vector2Int(7, 13), new Vector2Int(12, 5),
+                new Vector2Int(14, -4), new Vector2Int(8, -13)
+            };
+            Vector2Int[] mineralCells =
+            {
+                new Vector2Int(-14, -4), new Vector2Int(-11, 10), new Vector2Int(-5, -13),
+                new Vector2Int(1, 14), new Vector2Int(5, -15), new Vector2Int(13, 10),
+                new Vector2Int(15, -8), new Vector2Int(-2, 7)
+            };
+
+            for (int i = 0; i < woodCells.Length; i++)
+                AddHarvestNode("N5_Arbol_Madera_" + (i + 1).ToString("00"), lumberTree, woodCells[i], environment,
+                    HarvestNodeKind.Tree, ResourceType.Wood, 1, 3, true, 0.28f);
+            for (int i = 0; i < mineralCells.Length; i++)
+                AddHarvestNode("N5_Mina_Minerales_" + (i + 1).ToString("00"), rock, mineralCells[i], environment,
+                    HarvestNodeKind.Mine, ResourceType.Minerals, 1, 3, true, 0.34f);
+
+            AddObstacle("N5_Arbol_Seco_01", deadTree, new Vector2Int(-16, 1), environment, 0.28f);
+            AddObstacle("N5_Arbol_Seco_02", deadTree, new Vector2Int(16, 2), environment, 0.28f);
+            AddDecoration("N5_Escombros_01", debris, -15, -12, environment);
+            AddDecoration("N5_Escombros_02", debris, 15, 13, environment);
+            AddDecoration("N5_Escombros_03", debris, -3, -16, environment);
+
+            GameObject player = CreatePlayer(world, camera, halfExtent, new Vector2Int(0, -6), true);
+            CreateHud(player, player.GetComponent<PlayerCombat>());
+
+            LevelObjectiveController objective = systems.gameObject.AddComponent<LevelObjectiveController>();
+            objective.levelNumber = 5;
+            objective.player = player.transform;
+            objective.inventory = player.GetComponent<ResourceInventory>();
+            objective.playerCombat = player.GetComponent<PlayerCombat>();
+            objective.settlement = flag.transform;
+            objective.settlementSite = site;
+            objective.returnRadius = 3.0f;
+            objective.requiredUpgradedBuildings = 6;
+            objective.requiredLevelFiveKills = 5;
+            objective.levelFiveInitialSpawnDelay = 12f;
+            objective.levelFiveEnemySpawnInterval = 22f;
+            objective.levelFiveMaxActiveEnemies = 5;
+            objective.levelFiveMinSpawnDistanceFromPlayer = 7.5f;
+            objective.wildAnimalSprite = wildAnimal;
+            objective.rebelThiefSprite = rebelThief;
+            objective.foodSprite = food;
+
+            AddMapBounds(world, halfExtent + 0.25f);
+            SaveLevel(scene, Level5Path);
+        }
+
         // COMMON SCENE SETUP --------------------------------------------------
         private static Scene BeginScene(string sceneName)
         {
@@ -576,17 +705,22 @@ namespace EcoSurvive.EditorTools
         private static void UpdateBuildSettings()
         {
             List<EditorBuildSettingsScene> scenes = new List<EditorBuildSettingsScene>();
-            scenes.Add(new EditorBuildSettingsScene(Level1Path, true));
-            scenes.Add(new EditorBuildSettingsScene(Level2Path, true));
-            scenes.Add(new EditorBuildSettingsScene(Level3Path, true));
-            scenes.Add(new EditorBuildSettingsScene(Level4Path, true));
+            // Preserve the existing order so Menu_principal remains the startup scene.
+            scenes.Clear();
+            scenes.AddRange(EditorBuildSettings.scenes);
+            string[] requiredLevels = { Level1Path, Level2Path, Level3Path, Level4Path, Level5Path };
+            foreach (string path in requiredLevels)
 
-            foreach (EditorBuildSettingsScene existing in EditorBuildSettings.scenes)
             {
-                if (existing.path == Level1Path || existing.path == Level2Path ||
-                    existing.path == Level3Path || existing.path == Level4Path)
+                if (path == Level5Path && !File.Exists(Level5Path))
+
                     continue;
-                scenes.Add(existing);
+
+                int existingIndex = scenes.FindIndex(item => item.path == path);
+                if (existingIndex >= 0)
+                    scenes[existingIndex] = new EditorBuildSettingsScene(path, true);
+                else if (File.Exists(path))
+                    scenes.Add(new EditorBuildSettingsScene(path, true));
             }
 
             EditorBuildSettings.scenes = scenes.ToArray();

@@ -11,17 +11,18 @@ using EcoSurvive.Search;
 namespace EcoSurvive
 {
     /// <summary>
-    /// Objetivos provisionales de los cuatro niveles descritos en Niveles.txt.
-    /// Nivel 1: 5 Madera + 5 Minerales y regresar al edificio.
+    /// Objetivos de los cinco niveles de EcoSurvive.
+    /// Nivel 1: reunir 5 Maderas y 5 Minerales y regresar al campamento.
     /// Nivel 2: reunir 10 Alimentos obtenidos de animales.
     /// Nivel 3: defender el asentamiento durante 3 minutos.
-    /// Nivel 4: escenario de pruebas para el sistema de construcción.
+    /// Nivel 4: construir 2 Refugios, 2 Graneros y 2 Talleres.
+    /// Nivel 5: mejorar los 6 edificios, derrotar 5 enemigos y regresar a la bandera.
     /// La pausa global de cada nivel se gestiona desde este componente (tecla P).
     /// </summary>
     public class LevelObjectiveController : MonoBehaviour
     {
         [Header("Nivel")]
-        [Range(1, 4)] public int levelNumber = 1;
+        [Range(1, 5)] public int levelNumber = 1;
         public Transform player;
         public Transform settlement;
         public ResourceInventory inventory;
@@ -33,6 +34,19 @@ namespace EcoSurvive
         [Min(1)] public int requiredMinerals = 5;
         [Min(1)] public int requiredFood = 10;
         [Min(0.5f)] public float returnRadius = 3.2f;
+
+        [Header("Objetivo de construccion - Level 4")]
+        [Min(1)] public int requiredShelters = 2;
+        [Min(1)] public int requiredGranaries = 2;
+        [Min(1)] public int requiredWorkshops = 2;
+
+        [Header("Objetivos de desarrollo y supervivencia - Level 5")]
+        [Min(1)] public int requiredUpgradedBuildings = 6;
+        [Min(1)] public int requiredLevelFiveKills = 5;
+        [Min(5f)] public float levelFiveInitialSpawnDelay = 12f;
+        [Min(8f)] public float levelFiveEnemySpawnInterval = 22f;
+        [Min(1)] public int levelFiveMaxActiveEnemies = 5;
+        [Min(3f)] public float levelFiveMinSpawnDistanceFromPlayer = 7.5f;
 
         [Header("Defensa del asentamiento")]
         [Min(10f)] public float defenseDurationSeconds = 180f;
@@ -46,6 +60,9 @@ namespace EcoSurvive
 
         private float defenseRemaining;
         private float waveTimer;
+        private int levelFiveEnemiesKilled;
+        private float levelFiveSpawnTimer;
+        private int levelFiveSpawnSequence;
         private bool completed;
         private bool isPaused;
         private bool showMenuConfirmation;
@@ -63,6 +80,14 @@ namespace EcoSurvive
         public int LevelNumber { get { return levelNumber; } }
         public string HudTitle { get { return "ECOSURVIVE | NIVEL " + levelNumber; } }
         public int BuildingsConstructed { get { return settlementSite != null ? settlementSite.BuildingsCount : 0; } }
+        public int LevelFiveEnemiesKilled { get { return levelFiveEnemiesKilled; } }
+
+        /// <summary>Lo invoca EnemyEntity cuando muere un enemigo durante el nivel 5.</summary>
+        public void RegisterLevelFiveEnemyKilled()
+        {
+            if (levelNumber != 5 || completed) return;
+            levelFiveEnemiesKilled = Mathf.Min(requiredLevelFiveKills, levelFiveEnemiesKilled + 1);
+        }
 
         public void CapturePersistentState(GameLevelSnapshot snapshot)
         {
@@ -70,6 +95,12 @@ namespace EcoSurvive
             snapshot.levelNumber = levelNumber;
             snapshot.defenseRemaining = defenseRemaining;
             snapshot.waveTimer = waveTimer;
+            if (levelNumber == 5)
+            {
+                snapshot.levelFiveEnemiesKilled = levelFiveEnemiesKilled;
+                snapshot.levelFiveSpawnTimer = levelFiveSpawnTimer;
+                snapshot.levelFiveSpawnSequence = levelFiveSpawnSequence;
+            }
         }
 
         public void RestorePersistentState(GameLevelSnapshot snapshot)
@@ -79,6 +110,13 @@ namespace EcoSurvive
                 defenseRemaining = Mathf.Clamp(snapshot.defenseRemaining, 0f, defenseDurationSeconds);
             if (snapshot.waveTimer >= 0f)
                 waveTimer = Mathf.Max(0f, snapshot.waveTimer);
+            if (levelNumber == 5)
+            {
+                levelFiveEnemiesKilled = Mathf.Clamp(snapshot.levelFiveEnemiesKilled, 0, requiredLevelFiveKills);
+                if (snapshot.levelFiveSpawnTimer >= 0f)
+                    levelFiveSpawnTimer = snapshot.levelFiveSpawnTimer;
+                levelFiveSpawnSequence = Mathf.Max(0, snapshot.levelFiveSpawnSequence);
+            }
 
             completed = false;
             isPaused = false;
@@ -229,7 +267,8 @@ namespace EcoSurvive
                     case 1: return "WASD/Flechas: mover  |  E: talar / minar";
                     case 2: return "WASD/Flechas: mover  |  Espacio/Click: atacar  |  E: recoger";
                     case 3: return "WASD/Flechas: mover  |  Espacio/Click: atacar  |  R: curarse con comida";
-                    case 4: return "WASD/Flechas: mover  |  E: talar / minar";
+                    case 4: return "WASD/Flechas: mover  |  E: talar / minar  |  1/B, 2, 3: construir";
+                    case 5: return "WASD/Flechas: mover  |  U: mejorar edificio cercano  |  Espacio/Click: atacar";
                     default: return "WASD/Flechas: mover  |  E: interactuar";
                 }
             }
@@ -244,7 +283,8 @@ namespace EcoSurvive
                     case 1: return "Reuni 5 Maderas y 5 Piedras y regresa al edificio del campamento.";
                     case 2: return "Derrota animales y recoge 10 Alimentos para completar el nivel.";
                     case 3: return "Defende el asentamiento durante 3 minutos. El reloj avanza dentro del campamento.";
-                    case 4: return "Acercate al sitio: B/1 Refugio  |  2 Granero  |  3 Taller.";
+                    case 4: return "Construye 2 Refugios (teclas B/1), 2 Graneros (tecla 2) y 2 Talleres (tecla 3).";
+                    case 5: return "Mejora los 6 edificios (U: 2 Madera, 2 Minerales, 1 Herramienta) y derrota 5 enemigos. Luego vuelve a la bandera.";
                     default: return string.Empty;
                 }
             }
@@ -257,6 +297,9 @@ namespace EcoSurvive
             Time.timeScale = 1f;
             defenseRemaining = defenseDurationSeconds;
             waveTimer = 4f;
+            levelFiveEnemiesKilled = 0;
+            levelFiveSpawnTimer = levelFiveInitialSpawnDelay;
+            levelFiveSpawnSequence = 0;
         }
 
         private void Start()
@@ -311,7 +354,10 @@ namespace EcoSurvive
                     UpdateDefenseObjective();
                     break;
                 case 4:
-                    // Nivel de construccion abierto: el HUD refleja el progreso del SettlementSite.
+                    UpdateConstructionObjective();
+                    break;
+                case 5:
+                    UpdateLevelFiveObjective();
                     break;
             }
         }
@@ -352,6 +398,140 @@ namespace EcoSurvive
 
             if (defenseRemaining <= 0f)
                 CompleteLevel();
+        }
+
+        private void UpdateConstructionObjective()
+        {
+            if (settlementSite == null) return;
+            bool allBuilt = settlementSite.ShelterCount >= requiredShelters &&
+                            settlementSite.GranaryCount >= requiredGranaries &&
+                            settlementSite.WorkshopCount >= requiredWorkshops;
+            if (allBuilt)
+                CompleteLevel();
+        }
+
+        private void UpdateLevelFiveObjective()
+        {
+            if (settlementSite == null) return;
+
+            // Durante la restauracion del JSON no generamos enemigos antes de reconstruir
+            // los que ya existian en la partida guardada.
+            GameSession session = GameSession.Instance;
+            if (session == null || !session.IsPendingRestore)
+            {
+                if (levelFiveEnemiesKilled < requiredLevelFiveKills)
+                {
+                    levelFiveSpawnTimer -= Time.deltaTime;
+                    if (levelFiveSpawnTimer <= 0f)
+                    {
+                        if (CountActiveEnemies() < levelFiveMaxActiveEnemies)
+                        {
+                            if (TrySpawnLevelFiveEnemy())
+                                levelFiveSpawnTimer = levelFiveEnemySpawnInterval;
+                            else
+                                levelFiveSpawnTimer = 5f;
+                        }
+                        else
+                        {
+                            levelFiveSpawnTimer = 5f;
+                        }
+                    }
+                }
+            }
+
+            bool buildingsReady = settlementSite.UpgradedBuildingsCount >= requiredUpgradedBuildings;
+            bool killsReady = levelFiveEnemiesKilled >= requiredLevelFiveKills;
+            if (buildingsReady && killsReady && player != null &&
+                Vector2.Distance(player.position, settlementSite.transform.position) <= returnRadius)
+            {
+                CompleteLevel();
+            }
+        }
+
+        private int CountActiveEnemies()
+        {
+            EnemyEntity[] enemies = FindObjectsByType<EnemyEntity>();
+            int count = 0;
+            for (int i = 0; i < enemies.Length; i++)
+                if (enemies[i] != null && enemies[i].IsAlive)
+                    count++;
+            return count;
+        }
+
+        private bool TrySpawnLevelFiveEnemy()
+        {
+            if (gridMap == null)
+                gridMap = FindAnyObjectByType<IsoGridMap>();
+            if (gridMap == null || player == null)
+                return false;
+
+            Vector3 spawnPosition = Vector3.zero;
+            bool found = false;
+            for (int attempt = 0; attempt < 80; attempt++)
+            {
+                Vector2Int cell = new Vector2Int(
+                    Random.Range(-gridMap.halfExtent + 1, gridMap.halfExtent),
+                    Random.Range(-gridMap.halfExtent + 1, gridMap.halfExtent));
+                if (!gridMap.IsWalkable(cell)) continue;
+
+                Vector3 candidate = gridMap.CellToWorld(cell);
+                if (Vector2.Distance(candidate, player.position) < levelFiveMinSpawnDistanceFromPlayer)
+                    continue;
+
+                bool tooCloseToEnemy = false;
+                EnemyEntity[] enemies = FindObjectsByType<EnemyEntity>();
+                for (int i = 0; i < enemies.Length; i++)
+                {
+                    if (enemies[i] != null && Vector2.Distance(candidate, enemies[i].transform.position) < 3.5f)
+                    {
+                        tooCloseToEnemy = true;
+                        break;
+                    }
+                }
+                if (tooCloseToEnemy) continue;
+
+                spawnPosition = candidate;
+                found = true;
+                break;
+            }
+
+            if (!found) return false;
+
+            Transform enemyRoot = GameObject.Find("04 - Enemigos")?.transform;
+            if (enemyRoot == null)
+                enemyRoot = new GameObject("04 - Enemigos").transform;
+
+            EnemyFaction faction = Random.value < 0.5f ? EnemyFaction.WildAnimal : EnemyFaction.RebelThief;
+            Sprite sprite = faction == EnemyFaction.WildAnimal ? wildAnimalSprite : rebelThiefSprite;
+            if (sprite == null)
+                sprite = faction == EnemyFaction.WildAnimal ? rebelThiefSprite : wildAnimalSprite;
+            if (sprite == null) return false;
+
+            levelFiveSpawnSequence++;
+            GameObject enemyObject = new GameObject("N5_Enemigo_" + levelFiveSpawnSequence.ToString("D4"));
+            enemyObject.transform.SetParent(enemyRoot, true);
+            enemyObject.transform.position = spawnPosition;
+
+            SpriteRenderer renderer = enemyObject.AddComponent<SpriteRenderer>();
+            renderer.sprite = sprite;
+            enemyObject.AddComponent<SortByY>();
+
+            Rigidbody2D body = enemyObject.AddComponent<Rigidbody2D>();
+            body.bodyType = RigidbodyType2D.Dynamic;
+            body.gravityScale = 0f;
+            body.freezeRotation = true;
+            body.interpolation = RigidbodyInterpolation2D.Interpolate;
+
+            CircleCollider2D collider = enemyObject.AddComponent<CircleCollider2D>();
+            collider.radius = 0.34f;
+            collider.offset = new Vector2(0f, 0.25f);
+
+            EnemyEntity enemy = enemyObject.AddComponent<EnemyEntity>();
+            enemy.ConfigureFaction(faction, spawnPosition, null);
+            enemy.bonusDropType = ResourceType.Food;
+            enemy.bonusDropAmount = 2;
+            enemy.bonusDropSprite = foodSprite;
+            return true;
         }
 
         private void SpawnDefenseWave()
@@ -600,10 +780,23 @@ namespace EcoSurvive
 
                 case 4:
                     if (settlementSite == null)
-                        return "Reuni madera y piedra para construir en el asentamiento.";
+                        return "Reuni madera y minerales para construir en el asentamiento.";
+                    if (settlementSite.ShelterCount >= requiredShelters && settlementSite.GranaryCount >= requiredGranaries && settlementSite.WorkshopCount >= requiredWorkshops)
+                        return "Todos los edificios construidos. Nivel completado.";
                     if (!settlementSite.IsPlayerInside(player.position))
                         return "Reuni recursos y acercate al sitio de construccion.";
-                    return "En el sitio: B/1 Refugio (4 Madera, 2 Piedra), 2 Granero (3 Madera, 1 Piedra), 3 Taller (3 Madera, 3 Piedra).";
+                    return "En el sitio: B/1 Refugio (4 Maderas, 2 Minerales), 2 Granero (3 Maderas, 1 Mineral), 3 Taller (3 Maderas, 3 Minerales). Objetivo: 2 de cada uno.";
+
+                case 5:
+                    if (settlementSite == null)
+                        return "Defende la aldea y prepara sus edificios para el futuro.";
+                    if (settlementSite.UpgradedBuildingsCount < requiredUpgradedBuildings)
+                        return "Acercate a un edificio sin mejorar y presiona U. Costo: 2 Madera, 2 Minerales y 1 Herramienta.";
+                    if (levelFiveEnemiesKilled < requiredLevelFiveKills)
+                        return "La aldea necesita defensa: derrota enemigos (" + levelFiveEnemiesKilled + "/" + requiredLevelFiveKills + ").";
+                    if (player != null && Vector2.Distance(player.position, settlementSite.transform.position) > returnRadius)
+                        return "Objetivos cumplidos. Regresa a la bandera del poblado.";
+                    return "Objetivos cumplidos. La aldea esta a salvo.";
 
                 default:
                     return string.Empty;
@@ -654,7 +847,8 @@ namespace EcoSurvive
                 y = 224f;
             }
 
-            Rect panel = new Rect(x, y, panelWidth, levelNumber == 3 ? 128f : 112f);
+            float panelHeight = levelNumber == 3 ? 128f : (levelNumber == 4 ? 142f : (levelNumber == 5 ? 172f : 112f));
+            Rect panel = new Rect(x, y, panelWidth, panelHeight);
             Color previous = GUI.color;
             GUI.color = new Color(0.055f, 0.09f, 0.075f, 0.94f);
             GUI.Box(panel, GUIContent.none);
@@ -698,11 +892,32 @@ namespace EcoSurvive
             }
             else if (levelNumber == 4)
             {
-                int wood = inventory != null ? inventory.Wood : 0;
-                int stone = inventory != null ? inventory.Minerals : 0;
-                GUI.Label(new Rect(panel.x + 13f, panel.y + 36f, panel.width - 26f, 22f), "Edificios construidos: " + BuildingsConstructed, bodyStyle);
-                GUI.Label(new Rect(panel.x + 13f, panel.y + 59f, panel.width - 26f, 22f), "Madera: " + wood + "  |  Piedra: " + stone, bodyStyle);
-                GUI.Label(new Rect(panel.x + 13f, panel.y + 83f, panel.width - 26f, 24f), "Reuni materiales y construye en el sitio.", smallStyle);
+                int shelters = settlementSite != null ? settlementSite.ShelterCount : 0;
+                int granaries = settlementSite != null ? settlementSite.GranaryCount : 0;
+                int workshops = settlementSite != null ? settlementSite.WorkshopCount : 0;
+                GUI.Label(new Rect(panel.x + 13f, panel.y + 36f, panel.width - 26f, 22f),
+                    "Refugios: " + shelters + "/" + requiredShelters + "  |  Graneros: " + granaries + "/" + requiredGranaries, bodyStyle);
+                GUI.Label(new Rect(panel.x + 13f, panel.y + 59f, panel.width - 26f, 22f),
+                    "Talleres: " + workshops + "/" + requiredWorkshops + "  |  Total: " + BuildingsConstructed + "/6", bodyStyle);
+                GUI.Label(new Rect(panel.x + 13f, panel.y + 83f, panel.width - 26f, 22f),
+                    "Madera: " + (inventory != null ? inventory.Wood : 0) + "  |  Minerales: " + (inventory != null ? inventory.Minerals : 0), bodyStyle);
+                GUI.Label(new Rect(panel.x + 13f, panel.y + 108f, panel.width - 26f, 27f),
+                    "Construye dos edificios de cada tipo en el asentamiento.", smallStyle);
+            }
+            else if (levelNumber == 5)
+            {
+                int upgraded = settlementSite != null ? settlementSite.UpgradedBuildingsCount : 0;
+                GUI.Label(new Rect(panel.x + 13f, panel.y + 36f, panel.width - 26f, 22f),
+                    "Edificios mejorados: " + upgraded + "/" + requiredUpgradedBuildings, bodyStyle);
+                GUI.Label(new Rect(panel.x + 13f, panel.y + 59f, panel.width - 26f, 22f),
+                    "Enemigos derrotados: " + levelFiveEnemiesKilled + "/" + requiredLevelFiveKills, bodyStyle);
+                GUI.Label(new Rect(panel.x + 13f, panel.y + 82f, panel.width - 26f, 22f),
+                    "Madera: " + (inventory != null ? inventory.Wood : 0) + "  |  Minerales: " + (inventory != null ? inventory.Minerals : 0) + "  |  Herramientas: " + (inventory != null ? inventory.Tools : 0), bodyStyle);
+                bool objectivesReady = upgraded >= requiredUpgradedBuildings && levelFiveEnemiesKilled >= requiredLevelFiveKills;
+                GUI.Label(new Rect(panel.x + 13f, panel.y + 107f, panel.width - 26f, 22f),
+                    objectivesReady ? "Ambos objetivos cumplidos: regresa a la bandera." : "Mejora edificios y sobrevive a los enemigos.", smallStyle);
+                GUI.Label(new Rect(panel.x + 13f, panel.y + 132f, panel.width - 26f, 28f),
+                    "U cerca de un edificio: 2 Madera + 2 Minerales + 1 Herramienta.", smallStyle);
             }
         }
 
@@ -866,7 +1081,7 @@ namespace EcoSurvive
             bool returnToMenu = GUI.Button(backButton, "←  Menú principal", buttonStyle);
 
             GUI.backgroundColor = new Color(0.40f, 0.76f, 0.34f);
-            string nextLabel = levelNumber < 4 ? "Continuar  →" : "Repetir nivel";
+            string nextLabel = levelNumber < 5 ? "Continuar  →" : "Volver a jugar  →";
             bool continuePressed = GUI.Button(nextButton, nextLabel, buttonStyle);
 
             GUI.backgroundColor = previousBackground;
@@ -877,7 +1092,7 @@ namespace EcoSurvive
 
             else if (continuePressed)
             {
-                string destination = levelNumber < 4 ? "Level_" + (levelNumber + 1) : "Level_4";
+                string destination = levelNumber < 5 ? "Level_" + (levelNumber + 1) : "Level_5";
 
                 LoadSceneFromCompletion(destination);
             }
@@ -914,7 +1129,7 @@ namespace EcoSurvive
                 "GUARDAR Y VOLVER AL MENU", heading);
             GUI.Label(new Rect(overlay.x + 28f, overlay.y + 72f, overlay.width - 56f, 64f),
                 "Tu progreso se guardara automaticamente. Al elegir Continuar partida, retomaras desde el nivel " +
-                (levelNumber < 4 ? (levelNumber + 1).ToString() : "4") + " con tus recursos.", sub);
+                (levelNumber < 5 ? (levelNumber + 1).ToString() : "5 (podras volver a jugarlo)") + " con tus recursos.", sub);
 
             float gap = 14f;
             float buttonWidth = (overlay.width - 44f - gap) * 0.5f;
