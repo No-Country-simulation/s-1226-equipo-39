@@ -199,6 +199,63 @@ namespace EcoSurvive
             }
         }
 
+        /// <summary>
+        /// Construye el edificio solicitado desde el menu del HUD.
+        /// Reutiliza las mismas validaciones, costos y restricciones que el control por teclado.
+        /// </summary>
+        public bool TryBuildFromUI(SettlementBuildingType type, out string feedback)
+        {
+            if (settlementSite == null)
+                settlementSite = FindAnyObjectByType<SettlementSite>();
+            if (inventory == null)
+                inventory = GetComponent<ResourceInventory>();
+
+            if (settlementSite == null)
+            {
+                feedback = "No se encontro el sitio de construccion.";
+                SetStatusMessage(feedback);
+                return false;
+            }
+
+            bool built = settlementSite.TryBuild(type, transform.position, inventory, out feedback);
+            SetStatusMessage(feedback);
+            if (built && animationController != null)
+                animationController.PlayBuild();
+            return built;
+        }
+
+        /// <summary>
+        /// Mejora el edificio cercano desde el menu del HUD.
+        /// Reutiliza costos, radio, validaciones y estado de mejora del sistema existente.
+        /// </summary>
+        public bool TryUpgradeFromUI(out string feedback)
+        {
+            if (settlementSite == null)
+                settlementSite = FindAnyObjectByType<SettlementSite>();
+            if (inventory == null)
+                inventory = GetComponent<ResourceInventory>();
+
+            if (settlementSite == null)
+            {
+                feedback = "No se encontro el sitio de construccion.";
+                SetStatusMessage(feedback);
+                return false;
+            }
+
+            if (!settlementSite.UpgradesEnabled)
+            {
+                feedback = "Las mejoras de edificios no estan habilitadas en este nivel.";
+                SetStatusMessage(feedback);
+                return false;
+            }
+
+            bool upgraded = settlementSite.TryUpgradeNearest(transform.position, inventory, out feedback);
+            SetStatusMessage(feedback);
+            if (upgraded && animationController != null)
+                animationController.PlayUpgrade();
+            return upgraded;
+        }
+
         private void HandleBuildingInput()
         {
             if (settlementSite == null)

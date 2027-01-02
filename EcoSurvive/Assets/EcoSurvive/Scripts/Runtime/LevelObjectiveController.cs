@@ -77,10 +77,26 @@ namespace EcoSurvive
         private GUIStyle smallStyle;
 
         public bool IsCompleted { get { return completed; } }
+        /// <summary>Indica si el nivel esta pausado por el menu de pausa (no por un modal del HUD).</summary>
+        public bool IsPaused { get { return isPaused; } }
         public int LevelNumber { get { return levelNumber; } }
         public string HudTitle { get { return "ECOSURVIVE | NIVEL " + levelNumber; } }
         public int BuildingsConstructed { get { return settlementSite != null ? settlementSite.BuildingsCount : 0; } }
         public int LevelFiveEnemiesKilled { get { return levelFiveEnemiesKilled; } }
+        /// <summary>Tiempo restante de defensa en el nivel 3.</summary>
+        public float DefenseRemaining { get { return defenseRemaining; } }
+
+        /// <summary>Reanuda el nivel desde los botones de la interfaz UGUI.</summary>
+        public void ResumeFromUI()
+        {
+            ResumeGame();
+        }
+
+        /// <summary>Guarda la partida actual y vuelve al menu principal desde la interfaz UGUI.</summary>
+        public void ReturnToMainMenuFromUI()
+        {
+            ReturnToMainMenu();
+        }
 
         /// <summary>Lo invoca EnemyEntity cuando muere un enemigo durante el nivel 5.</summary>
         public void RegisterLevelFiveEnemyKilled()
