@@ -42,11 +42,12 @@ namespace EcoSurvive
         private GameObject pauseRoot;
         private Text pauseFeedback;
         private int selectedInventorySlot = 0;
+        // La mochila de la demo muestra solamente los cinco recursos principales.
+        // Los demás siguen existiendo en ResourceInventory y en el guardado.
         private readonly ResourceType[] inventorySlots =
         {
-            ResourceType.Water, ResourceType.Food, ResourceType.Materials, ResourceType.Energy,
-            ResourceType.Tools, ResourceType.Medicine, ResourceType.Fuel, ResourceType.Wood,
-            ResourceType.Minerals, ResourceType.Cereals
+            ResourceType.Wood, ResourceType.Minerals, ResourceType.Food,
+            ResourceType.Tools, ResourceType.Water
         };
         private Text inventoryDetails;
         private Button removeOneButton;
@@ -157,6 +158,7 @@ namespace EcoSurvive
                 if (icon != null && renderer != null)
                 {
                     renderer.sprite = icon;
+                    pickup.RefreshVisualScaleForSprite();
                     foundAny = true;
                 }
             }
@@ -191,28 +193,37 @@ namespace EcoSurvive
         private void BuildResourceBar()
         {
             // La referencia UX muestra icono + cantidad, sin etiquetas largas.
-            ResourceType[] types = { ResourceType.Food, ResourceType.Minerals, ResourceType.Water, ResourceType.Wood, ResourceType.Tools };
-            float startX = -680f;
-            const float spacing = 94f;
+            ResourceType[] types =
+            {
+                ResourceType.Wood, ResourceType.Minerals, ResourceType.Food,
+                ResourceType.Tools, ResourceType.Water
+            };
+            const float chipWidth = 112f;
+            const float spacing = 116f;
             for (int i = 0; i < types.Length; i++)
             {
                 int index = i;
                 GameObject chip = EcoSurviveUIFactory.Panel(canvasRect, "Recurso - " + types[i],
-                    new Vector2(startX + i * spacing, 462f), new Vector2(86f, 52f), Color.white, false);
+                    Vector2.zero, new Vector2(chipWidth, 62f), Color.white, false);
                 PinRect(chip.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(0f, 1f),
                     new Vector2(18f + i * spacing, -24f));
                 EcoSurviveUIFactory.CenterImage(chip.transform, "Icono", EcoSurviveUIFactory.ResourceIcon(types[i]),
-                    Color.white, new Vector2(-18f, 0f), new Vector2(34f, 34f), false);
+                    Color.white, new Vector2(-20f, 0f), new Vector2(30f, 30f), false);
                 resourceValues[index] = EcoSurviveUIFactory.CenterText(chip.transform, "Cantidad", "0",
-                    new Vector2(20f, 0f), new Vector2(40f, 30f), 18, EcoSurviveUIFactory.Ink,
+                    new Vector2(19f, 0f), new Vector2(72f, 32f), 16, EcoSurviveUIFactory.Ink,
                     TextAnchor.MiddleCenter, FontStyle.Bold);
+                resourceValues[index].horizontalOverflow = HorizontalWrapMode.Overflow;
+                resourceValues[index].verticalOverflow = VerticalWrapMode.Overflow;
+                resourceValues[index].resizeTextForBestFit = true;
+                resourceValues[index].resizeTextMinSize = 12;
+                resourceValues[index].resizeTextMaxSize = 17;
             }
         }
 
         private void BuildMissionCard()
         {
             GameObject card = EcoSurviveUIFactory.Panel(canvasRect, "Panel - Misiones", new Vector2(575f, 260f),
-                new Vector2(340f, 420f), Color.white, true);
+                new Vector2(360f, 456f), Color.white, true);
             PinRect(card.GetComponent<RectTransform>(), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-18f, -24f));
             missionHeader = EcoSurviveUIFactory.CenterText(card.transform, "Titulo", "MISIONES 0/5", new Vector2(0f, 184f),
                 new Vector2(300f, 32f), 21, EcoSurviveUIFactory.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
@@ -233,9 +244,10 @@ namespace EcoSurvive
                 new Vector2(0f, -28f), new Vector2(300f, 220f));
             objectiveFooter = EcoSurviveUIFactory.CenterText(card.transform, "Pie", "Nivel 1 de 5",
                 new Vector2(-54f, -183f), new Vector2(150f, 28f), 12, EcoSurviveUIFactory.Muted,
-                TextAnchor.MiddleCenter, FontStyle.Bold);
-            EcoSurviveUIFactory.Button(card.transform, "BTN - Ver todas", "VER TODAS", new Vector2(104f, -183f),
+                TextAnchor.MiddleLeft, FontStyle.Bold);
+            Button allMissions = EcoSurviveUIFactory.Button(card.transform, "BTN - Ver todas", "VER TODAS", new Vector2(104f, -183f),
                 new Vector2(112f, 34f), EcoSurviveUIFactory.Green, ShowAllObjectives, 11);
+            SetButtonTextColor(allMissions, Color.white);
         }
 
         private void BuildPlayerProfile()
@@ -260,13 +272,21 @@ namespace EcoSurvive
             avatar.raycastTarget = false;
 
             playerNameLabel = EcoSurviveUIFactory.Text(profile.transform, "Nombre jugador", "Superviviente",
-                new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0f, 0.5f),
-                new Vector2(-95f, 25f), new Vector2(245f, 25f), 17, EcoSurviveUIFactory.Ink,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 0.5f),
+                new Vector2(-96f, 25f), new Vector2(255f, 25f), 17, EcoSurviveUIFactory.Ink,
                 TextAnchor.MiddleLeft, FontStyle.Bold);
+            playerNameLabel.resizeTextForBestFit = true;
+            playerNameLabel.resizeTextMinSize = 11;
+            playerNameLabel.resizeTextMaxSize = 17;
+            playerNameLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
             villageNameLabel = EcoSurviveUIFactory.Text(profile.transform, "Nombre aldea", "Nueva aldea",
-                new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0f, 0.5f),
-                new Vector2(-95f, 1f), new Vector2(245f, 22f), 12, EcoSurviveUIFactory.Muted,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 0.5f),
+                new Vector2(-96f, 1f), new Vector2(255f, 22f), 12, EcoSurviveUIFactory.Muted,
                 TextAnchor.MiddleLeft);
+            villageNameLabel.resizeTextForBestFit = true;
+            villageNameLabel.resizeTextMinSize = 10;
+            villageNameLabel.resizeTextMaxSize = 13;
+            villageNameLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
             Image healthBack = EcoSurviveUIFactory.CenterImage(profile.transform, "Fondo salud",
                 EcoSurviveUIFactory.Sprite("Skins/progress_bg"), Color.white, new Vector2(17f, -31f), new Vector2(245f, 15f));
             healthFill = EcoSurviveUIFactory.Image(healthBack.transform, "Relleno salud",
@@ -314,11 +334,11 @@ namespace EcoSurvive
             if (resourceValues[0] == null) return;
             if (inventory != null)
             {
-                resourceValues[0].text = inventory.Food.ToString();
+                resourceValues[0].text = inventory.Wood.ToString();
                 resourceValues[1].text = inventory.Minerals.ToString();
-                resourceValues[2].text = inventory.Water.ToString();
-                resourceValues[3].text = inventory.Wood.ToString();
-                resourceValues[4].text = inventory.Tools.ToString();
+                resourceValues[2].text = inventory.Food.ToString();
+                resourceValues[3].text = inventory.Tools.ToString();
+                resourceValues[4].text = inventory.Water.ToString();
             }
             if (combat != null)
             {
@@ -327,11 +347,12 @@ namespace EcoSurvive
                 healthLabel.text = combat.CurrentHealth + "/" + combat.maxHealth;
             }
             GameSession session = GameSession.Instance;
-            if (session != null && session.Data != null)
-            {
-                if (playerNameLabel != null) playerNameLabel.text = session.Data.playerName;
-                if (villageNameLabel != null) villageNameLabel.text = session.Data.villageName;
-            }
+            string playerName = session != null && session.Data != null ? session.Data.playerName : string.Empty;
+            string villageName = session != null && session.Data != null ? session.Data.villageName : string.Empty;
+            if (playerNameLabel != null)
+                playerNameLabel.text = string.IsNullOrWhiteSpace(playerName) ? "Superviviente" : playerName.Trim();
+            if (villageNameLabel != null)
+                villageNameLabel.text = string.IsNullOrWhiteSpace(villageName) ? "Nueva aldea" : villageName.Trim();
             RefreshMissionCard();
             RefreshInventoryModal();
         }
@@ -495,7 +516,7 @@ namespace EcoSurvive
 
         private void ShowAllObjectives()
         {
-            OpenModal("TODOS LOS OBJETIVOS", new Vector2(760f, 650f));
+            OpenModal("TODAS LAS MISIONES", new Vector2(760f, 700f));
             Transform content = modalRoot.transform.Find("Panel");
             string[] names = { "Supervivencia", "Alimentación", "Defensa", "Fundación de la aldea", "Desarrollo y supervivencia" };
             string[] descriptions = {
@@ -505,18 +526,25 @@ namespace EcoSurvive
                 "Construí dos refugios, dos graneros y dos talleres.",
                 "Mejorá los seis edificios, derrotá cinco enemigos y regresá a la bandera."
             };
+
+            float cardHeight = 104f; // <-- Antes 90f
+            float rowSpacing = 110f; // <-- Antes 96f (siempre mayor a cardHeight para dejar espacio)
+            float startY = 185f;     // <-- Antes 160f (subimos la primera tarjeta para centrar el bloque)
+
             for (int i = 0; i < 5; i++)
             {
                 int level = i + 1;
                 bool unlocked = IsMissionUnlocked(level);
                 bool complete = IsMissionCompleted(level);
                 Color cardColor = complete ? new Color(0.84f, 0.94f, 0.79f) : (unlocked ? new Color(1f, 0.94f, 0.79f) : new Color(0.86f, 0.86f, 0.81f));
-                GameObject row = EcoSurviveUIFactory.Panel(content, "Nivel " + level, new Vector2(0f, 220f - i * 91f), new Vector2(670f, 82f), cardColor, false);
+                GameObject row = EcoSurviveUIFactory.Panel(content, "Nivel " + level, new Vector2(0f, startY - i * rowSpacing), new Vector2(670f, cardHeight), cardColor, false);
                 string description = unlocked ? descriptions[i] : "Completa el nivel anterior para desbloquearlo.";
                 EcoSurviveUIFactory.Text(row.transform, "Titulo", "NIVEL " + level + " · " + names[i],
-                    new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0f, 0.5f), new Vector2(-310f, 25f), new Vector2(590f, 22f), 13, EcoSurviveUIFactory.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 0.5f),
+                    new Vector2(-300f, 26f), new Vector2(620f, 22f), 15, EcoSurviveUIFactory.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
                 EcoSurviveUIFactory.Text(row.transform, "Descripcion", description,
-                    new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0f, 0.5f), new Vector2(-310f, 4f), new Vector2(590f, 20f), 10, EcoSurviveUIFactory.Muted, TextAnchor.MiddleLeft, FontStyle.Normal, true);
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 0.5f),
+                    new Vector2(-300f, 0f), new Vector2(620f, 23f), 12, EcoSurviveUIFactory.Muted, TextAnchor.MiddleLeft, FontStyle.Normal, true);
                 string progressText = "";
                 float progress = 0f;
                 if (complete)
@@ -537,10 +565,11 @@ namespace EcoSurvive
                     progressText = "BLOQUEADO";
                 }
                 EcoSurviveUIFactory.Text(row.transform, "Progreso texto", progressText,
-                    new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0f, 0.5f), new Vector2(-310f, -25f), new Vector2(470f, 18f), 10,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 0.5f),
+                    new Vector2(-300f, -29f), new Vector2(430f, 22f), 12,
                     complete ? EcoSurviveUIFactory.Green : EcoSurviveUIFactory.Muted, TextAnchor.MiddleLeft, FontStyle.Bold);
                 Image back = EcoSurviveUIFactory.Image(row.transform, "Progreso fondo", EcoSurviveUIFactory.Sprite("Skins/progress_bg"), Color.white,
-                    new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-18f, -25f), new Vector2(150f, 10f));
+                    new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-18f, -29f), new Vector2(150f, 12f));
                 Image fill = EcoSurviveUIFactory.Image(back.transform, "Relleno", EcoSurviveUIFactory.Sprite("Skins/progress_green"), Color.white,
                     new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero);
                 EcoSurviveUIFactory.SetBar(fill, progress);
@@ -606,9 +635,9 @@ namespace EcoSurvive
                 inventorySlotButtons.Add(btn);
             }
             inventoryDetails = EcoSurviveUIFactory.CenterText(panel, "Detalle seleccionado", "Seleccioná un recurso",
-                new Vector2(0f, -220f), new Vector2(300f, 24f), 14, EcoSurviveUIFactory.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
-            removeOneButton = EcoSurviveUIFactory.Button(panel, "BTN - Retirar 1", "RETIRAR 1", new Vector2(-92f, -264f), new Vector2(150f, 42f), EcoSurviveUIFactory.Header, () => RemoveSelectedResource(false), 12);
-            removeAllButton = EcoSurviveUIFactory.Button(panel, "BTN - Retirar todo", "RETIRAR TODO", new Vector2(92f, -264f), new Vector2(150f, 42f), EcoSurviveUIFactory.Orange, () => RemoveSelectedResource(true), 12);
+                new Vector2(0f, -190f), new Vector2(300f, 24f), 14, EcoSurviveUIFactory.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
+            removeOneButton = EcoSurviveUIFactory.Button(panel, "BTN - Retirar 1", "RETIRAR 1", new Vector2(-92f, -242f), new Vector2(150f, 42f), EcoSurviveUIFactory.Header, () => RemoveSelectedResource(false), 12);
+            removeAllButton = EcoSurviveUIFactory.Button(panel, "BTN - Retirar todo", "RETIRAR TODO", new Vector2(92f, -242f), new Vector2(150f, 42f), EcoSurviveUIFactory.Orange, () => RemoveSelectedResource(true), 12);
             RefreshInventoryModal();
         }
 
@@ -638,7 +667,7 @@ namespace EcoSurvive
                 }
                 else
                 {
-                    EcoSurviveUIFactory.CenterText(t, "Vacio", "VACIO", Vector2.zero, new Vector2(90f, 24f), 10, EcoSurviveUIFactory.Muted);
+                    EcoSurviveUIFactory.CenterText(t, "Vacio", "", Vector2.zero, new Vector2(90f, 24f), 10, EcoSurviveUIFactory.Muted);
                 }
             }
             if (selectedInventorySlot < inventorySlots.Length)
@@ -703,18 +732,22 @@ namespace EcoSurvive
 
             if (settlementSite.allowBuildingConstruction)
             {
-                EcoSurviveUIFactory.Button(panel, "Construir refugio", "REFUGIO\n4 Madera · 2 Minerales", new Vector2(0f, 115f), new Vector2(390f, 70f), EcoSurviveUIFactory.Green,
+                Button shelterButton = EcoSurviveUIFactory.Button(panel, "Construir refugio", "REFUGIO\n4 Madera · 2 Minerales", new Vector2(0f, 115f), new Vector2(390f, 70f), EcoSurviveUIFactory.Green,
                     () => PerformBuild(SettlementBuildingType.Shelter), 14);
-                EcoSurviveUIFactory.Button(panel, "Construir granero", "GRANERO\n3 Madera · 1 Mineral", new Vector2(0f, 25f), new Vector2(390f, 70f), EcoSurviveUIFactory.Green,
+                Button granaryButton = EcoSurviveUIFactory.Button(panel, "Construir granero", "GRANERO\n3 Madera · 1 Mineral", new Vector2(0f, 25f), new Vector2(390f, 70f), EcoSurviveUIFactory.Green,
                     () => PerformBuild(SettlementBuildingType.Granary), 14);
-                EcoSurviveUIFactory.Button(panel, "Construir taller", "TALLER\n3 Madera · 3 Minerales", new Vector2(0f, -65f), new Vector2(390f, 70f), EcoSurviveUIFactory.Green,
+                Button workshopButton = EcoSurviveUIFactory.Button(panel, "Construir taller", "TALLER\n3 Madera · 3 Minerales", new Vector2(0f, -65f), new Vector2(390f, 70f), EcoSurviveUIFactory.Green,
                     () => PerformBuild(SettlementBuildingType.Workshop), 14);
+                SetButtonTextColor(shelterButton, Color.white);
+                SetButtonTextColor(granaryButton, Color.white);
+                SetButtonTextColor(workshopButton, Color.white);
             }
             else if (settlementSite.UpgradesEnabled)
             {
                 EcoSurviveUIFactory.CenterText(panel, "Mejorar texto", "Acercate al edificio que quieras mejorar.", new Vector2(0f, 90f), new Vector2(420f, 34f), 14, EcoSurviveUIFactory.Muted);
-                EcoSurviveUIFactory.Button(panel, "BTN - Mejorar edificio", "MEJORAR EDIFICIO\n2 Madera · 2 Minerales · 1 Herramienta",
+                Button upgradeButton = EcoSurviveUIFactory.Button(panel, "BTN - Mejorar edificio", "MEJORAR EDIFICIO\n2 Madera · 2 Minerales · 1 Herramienta",
                     new Vector2(0f, -5f), new Vector2(400f, 82f), EcoSurviveUIFactory.Orange, PerformUpgrade, 14);
+                SetButtonTextColor(upgradeButton, Color.white);
                 EcoSurviveUIFactory.CenterText(panel, "Mejorados", "Mejorados: " + settlementSite.UpgradedBuildingsCount + "/6",
                     new Vector2(0f, -90f), new Vector2(300f, 30f), 14, EcoSurviveUIFactory.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
             }
@@ -815,7 +848,15 @@ namespace EcoSurvive
             modalPausedGameplay = false;
         }
 
-        private void AddModalButtonIcon(Button button, string iconKey, float x, float size)
+        private static void SetButtonTextColor(Button button, Color color)
+        {
+            if (button == null) return;
+            Text[] labels = button.GetComponentsInChildren<Text>(true);
+            for (int i = 0; i < labels.Length; i++)
+                labels[i].color = color;
+        }
+
+        private void AddModalButtonIcon(Button button, string iconKey, float x, float size, Color? tint = null)
         {
             if (button == null) return;
             Sprite sprite = EcoSurviveUIFactory.Sprite(iconKey);
@@ -828,7 +869,7 @@ namespace EcoSurvive
             rect.sizeDelta = new Vector2(size, size);
             Image image = iconObject.GetComponent<Image>();
             image.sprite = sprite;
-            image.color = EcoSurviveUIFactory.Ink;
+            image.color = tint.HasValue ? tint.Value : EcoSurviveUIFactory.Ink;
             image.preserveAspect = true;
             image.raycastTarget = false;
             Transform labelTransform = button.transform.Find("Texto");
@@ -849,7 +890,8 @@ namespace EcoSurvive
                 EcoSurviveUIFactory.Green, TextAnchor.MiddleCenter, FontStyle.Bold);
             Button resume = EcoSurviveUIFactory.Button(panel.transform, "BTN - Reanudar", "REANUDAR", new Vector2(0f, 135f), new Vector2(650f, 66f), EcoSurviveUIFactory.Green,
                 () => { if (objective != null) objective.ResumeFromUI(); }, 20);
-            AddModalButtonIcon(resume, "Icons/icon_play", -280f, 28f);
+            SetButtonTextColor(resume, Color.white);
+            AddModalButtonIcon(resume, "Icons/icon_play", -280f, 28f, Color.white);
             EcoSurviveUIFactory.Button(panel.transform, "BTN - Guardar", "GUARDAR", new Vector2(-166f, 48f), new Vector2(312f, 56f), EcoSurviveUIFactory.Header,
                 ManualSave, 16);
             Button help = EcoSurviveUIFactory.Button(panel.transform, "BTN - Como jugar", "COMO JUGAR", new Vector2(166f, 48f), new Vector2(312f, 56f), EcoSurviveUIFactory.Header,
@@ -911,9 +953,10 @@ namespace EcoSurvive
 
         private void ShowHowToPlayFromPause()
         {
-            GameObject oldPause = pauseRoot;
-            pauseRoot = null;
-            ShowHelpModal("AYUDA · CONTROLES", () => { if (pauseRoot != null) Destroy(pauseRoot); pauseRoot = oldPause; });
+            // Conservamos la referencia al menu de pausa mientras la ayuda esta abierta.
+            // Si se pone pauseRoot en null, Update() crea otro menu de pausa encima del modal.
+            if (pauseRoot == null) return;
+            ShowHelpModal("AYUDA · CONTROLES", null);
         }
 
         private void ShowHelpModal(string title, Action close)
@@ -939,10 +982,11 @@ namespace EcoSurvive
             };
             for (int i = 0; i < lines.Length; i++)
                 EcoSurviveUIFactory.Text(panel.transform, "Control " + i, lines[i],
-                    new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0f, 0.5f),
-                    new Vector2(-290f, 205f - i * 34f), new Vector2(580f, 28f), 14, EcoSurviveUIFactory.Ink, TextAnchor.MiddleLeft);
-            EcoSurviveUIFactory.Button(panel.transform, "BTN - Cerrar ayuda", "CERRAR", new Vector2(0f, -275f), new Vector2(220f, 44f),
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 0.5f),
+                    new Vector2(-260f, 205f - i * 34f), new Vector2(520f, 28f), 14, EcoSurviveUIFactory.Ink, TextAnchor.MiddleLeft);
+            Button closeButton = EcoSurviveUIFactory.Button(panel.transform, "BTN - Cerrar ayuda", "CERRAR", new Vector2(0f, -275f), new Vector2(220f, 44f),
                 EcoSurviveUIFactory.Green, () => { Destroy(help); if (close != null) close(); }, 14);
+            SetButtonTextColor(closeButton, Color.white);
         }
 
         private static string FormatTime(float seconds)

@@ -37,6 +37,14 @@ namespace EcoSurvive
 
             Button button = buttonObject.GetComponent<Button>();
             if (button == null) return;
+
+            // Estos tres hotspots se crearon inicialmente deshabilitados en la escena.
+            // Ahora sus modales están implementados, por lo que deben aceptar clics.
+            if (objectName == "BTN - Configuracion" ||
+                objectName == "BTN - Como jugar" ||
+                objectName == "BTN - Creditos")
+                button.interactable = true;
+
             // Nueva partida ya tiene un listener persistente creado por el generador del menú.
             // Evitamos registrar una segunda carga de escena.
             if (!(objectName == "BTN - Nueva partida" && button.onClick.GetPersistentEventCount() > 0))
@@ -55,22 +63,44 @@ namespace EcoSurvive
         {
             GameObject buttonObject = GameObject.Find(objectName);
             if (buttonObject == null) return;
-            Transform existing = buttonObject.transform.Find("UX Icon");
-            if (existing != null) return;
             Sprite iconSprite = EcoSurviveUIFactory.Sprite(resourceKey);
             if (iconSprite == null) return;
 
-            GameObject iconObject = new GameObject("UX Icon", typeof(RectTransform), typeof(Image));
+            // La imagen base contiene un triangulo de play. Colocamos el icono funcional
+            // sobre ese mismo punto y una pequena placa clara para ocultar por completo el triangulo.
+            const float iconX = -56f;
+            Transform backplateTransform = buttonObject.transform.Find("UX Icon Backplate");
+            GameObject backplateObject = backplateTransform != null ? backplateTransform.gameObject :
+                new GameObject("UX Icon Backplate", typeof(RectTransform), typeof(Image));
+            RectTransform backplateRect = backplateObject.GetComponent<RectTransform>();
+            backplateRect.SetParent(buttonObject.transform, false);
+            backplateRect.anchorMin = backplateRect.anchorMax = backplateRect.pivot = new Vector2(0.5f, 0.5f);
+            backplateRect.anchoredPosition = new Vector2(iconX, 0f);
+            backplateRect.sizeDelta = new Vector2(26f, 26f);
+            Image backplateImage = backplateObject.GetComponent<Image>();
+            backplateImage.sprite = null;
+            // Color muestreado del relleno del boton en Menu_principal_background.png.
+            // La placa cuadrada tapa solo el triangulo rasterizado, sin agregar un circulo.
+            backplateImage.color = new Color(240f / 255f, 244f / 255f, 239f / 255f, 1f);
+            backplateImage.type = Image.Type.Simple;
+            backplateImage.preserveAspect = false;
+            backplateImage.raycastTarget = false;
+            backplateObject.transform.SetAsFirstSibling();
+
+            Transform existing = buttonObject.transform.Find("UX Icon");
+            GameObject iconObject = existing != null ? existing.gameObject :
+                new GameObject("UX Icon", typeof(RectTransform), typeof(Image));
             RectTransform rect = iconObject.GetComponent<RectTransform>();
             rect.SetParent(buttonObject.transform, false);
             rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.anchoredPosition = new Vector2(-58f, 0f);
-            rect.sizeDelta = new Vector2(24f, 24f);
+            rect.anchoredPosition = new Vector2(iconX, 0f);
+            rect.sizeDelta = new Vector2(20f, 20f);
             Image image = iconObject.GetComponent<Image>();
             image.sprite = iconSprite;
             image.color = EcoSurviveUIFactory.Ink;
             image.preserveAspect = true;
             image.raycastTarget = false;
+            iconObject.transform.SetAsLastSibling();
         }
 
         private void ConfigureContinueStateOverlay(Button button)
@@ -175,16 +205,23 @@ namespace EcoSurvive
 
         private void OpenCredits()
         {
-            OpenModal("CRÉDITOS", new Vector2(660f, 520f));
+            OpenModal("CRÉDITOS", new Vector2(660f, 550f));
             EcoSurviveUIFactory.CenterText(modalRoot.transform, "CreditsSubtitle", "Sobre EcoSurvive",
                 new Vector2(0f, 145f), new Vector2(560f, 30f), 18, EcoSurviveUIFactory.Muted, TextAnchor.MiddleCenter);
             string[] lines =
             {
                 "EcoSurvive — videojuego de supervivencia y gestión.",
-                "Desarrollo de juego — equipo de Game Development.",
-                "Diseño UX/UI — diseño de experiencia e interfaces.",
-                "QA & Testing — pruebas y control de calidad.",
-                "Gracias por jugar y apoyar el proyecto."
+
+                "--------------------------------",
+
+                "Primary Game Developer: Luciano Baroni.",
+                " Temporary and Secondary Game Developer: Ángel Vega.",
+                "UX/UI Design: Lucero Rey.",
+                "QA & Testing: Gabriela Rubio.",
+
+                "--------------------------------",
+
+                "Gracias por jugar y a NoCountry por hacer esto posible."
             };
             AddBulletLines(lines, 75f, 44f, 560f);
         }

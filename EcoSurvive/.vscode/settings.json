@@ -61,5 +61,6 @@
     "ShortcutMenuBar.undo": true,
     "ShortcutMenuBar.userButton01Command": "bookmarks.toggle",
     "ShortcutMenuBar.userButton02Command": "bookmarks.jumpToPrevious",
-    "ShortcutMenuBar.userButton03Command": "bookmarks.jumpToNext"
+    "ShortcutMenuBar.userButton03Command": "bookmarks.jumpToNext",
+    "dotnet.defaultSolution": "EcoSurvive.slnx"
 }

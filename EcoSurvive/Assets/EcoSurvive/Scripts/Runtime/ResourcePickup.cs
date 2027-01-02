@@ -14,7 +14,15 @@ namespace EcoSurvive
 
         private bool collected;
         private SpriteRenderer spriteRenderer;
+        private CircleCollider2D pickupCollider;
         [SerializeField] private string persistentIdOverride;
+        [SerializeField, Min(0.1f)] private float maxVisualWorldSize = 0.64f;
+        private Vector3 baseLocalScale;
+        private bool hasBaseLocalScale;
+        private float baseColliderRadius;
+        private Vector2 baseColliderOffset;
+        private bool hasBaseColliderSettings;
+        private Sprite normalizedSprite;
 
         public bool IsCollected { get { return collected; } }
         public string PersistentId
@@ -39,11 +47,65 @@ namespace EcoSurvive
         private void Awake()
         {
             spriteRenderer = GetComponent<SpriteRenderer>();
+            pickupCollider = GetComponent<CircleCollider2D>();
+            if (pickupCollider != null)
+            {
+                baseColliderRadius = pickupCollider.radius;
+                baseColliderOffset = pickupCollider.offset;
+                hasBaseColliderSettings = true;
+            }
+            RefreshVisualScaleForSprite();
         }
 
         private void Start()
         {
+            // Start también cubre pickups de escena cuyo SpriteRenderer se asigna durante Awake de otro componente.
+            RefreshVisualScaleForSprite();
             UpdateVisualLockState();
+        }
+
+        /// <summary>
+        /// Normaliza sprites de UI grandes utilizados como recursos del mundo.
+        /// Conserva el tamaño original de los pickups antiguos (por ejemplo 64x64 a 100 PPU)
+        /// y reduce únicamente los iconos grandes de la interfaz.
+        /// </summary>
+        public void RefreshVisualScaleForSprite()
+        {
+            if (spriteRenderer == null)
+                spriteRenderer = GetComponent<SpriteRenderer>();
+            if (spriteRenderer == null || spriteRenderer.sprite == null)
+                return;
+            if (normalizedSprite == spriteRenderer.sprite)
+                return;
+
+            if (!hasBaseLocalScale)
+            {
+                baseLocalScale = transform.localScale;
+                hasBaseLocalScale = true;
+            }
+            else
+            {
+                transform.localScale = baseLocalScale;
+            }
+
+            Vector2 spriteSize = spriteRenderer.sprite.bounds.size;
+            float largestDimension = Mathf.Max(spriteSize.x, spriteSize.y);
+            float factor = largestDimension > maxVisualWorldSize && largestDimension > 0.001f
+                ? maxVisualWorldSize / largestDimension
+                : 1f;
+
+            transform.localScale = baseLocalScale * factor;
+            // El collider mantiene el mismo tamano en mundo: solo reducimos el dibujo.
+            // Sin esta compensacion, el trigger tambien se achicaria y seria dificil recogerlo.
+            if (pickupCollider == null)
+                pickupCollider = GetComponent<CircleCollider2D>();
+            if (pickupCollider != null && hasBaseColliderSettings)
+            {
+                float safeFactor = Mathf.Max(0.001f, factor);
+                pickupCollider.radius = baseColliderRadius / safeFactor;
+                pickupCollider.offset = baseColliderOffset / safeFactor;
+            }
+            normalizedSprite = spriteRenderer.sprite;
         }
 
         private void Update()

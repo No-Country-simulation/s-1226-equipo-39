@@ -846,14 +846,23 @@ namespace EcoSurvive
 
         private void OnGUI()
         {
-            EnsureStyles();
-
-            if (isPaused)
-            {
-                DrawPauseOverlay();
+            // El panel de objetivos y la pausa antiguos fueron reemplazados por el HUD UGUI.
+            // Conservamos solamente el popup de nivel completado, que todavía utiliza IMGUI.
+            if (!completed)
                 return;
-            }
+            
+            EnsureStyles();
+            DrawCompletionOverlay();
+        }
 
+        /*
+         * Legacy objective panel removed from rendering. The implementation below is kept
+         * temporarily for reference while the HUD UGUI provides the live objective card.
+         * It is intentionally not called by OnGUI.
+         */
+        private void DrawLegacyObjectivePanel()
+        {
+            EnsureStyles();
             float panelWidth = Mathf.Min(330f, Screen.width - 24f);
             float x = Screen.width - panelWidth - 12f;
             float y = 12f;
